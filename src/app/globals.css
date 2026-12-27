@@ -1,0 +1,216 @@
+@import "tailwindcss";
+
+:root {
+  --font-vazir: "Vazirmatn", "Vazir", "Tahoma", sans-serif;
+  --petrol-950: #07111f;
+  --petrol-900: #0c1b30;
+  --petrol-800: #132a47;
+  --amber-accent: #f59e0b;
+  --surface-bg: #f1f5f9;
+}
+
+html,
+body {
+  font-family: var(--font-vazir);
+  background-color: var(--surface-bg);
+  background-image: radial-gradient(
+      at 0% 0%,
+      rgba(14, 165, 233, 0.06) 0px,
+      transparent 50%
+    ),
+    radial-gradient(at 100% 100%, rgba(245, 158, 11, 0.06) 0px, transparent 50%);
+  background-attachment: fixed;
+  color: #0f172a;
+  direction: rtl;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Dark Mode Global Surface Theme */
+html.dark body {
+  background-color: #060d18;
+  background-image: radial-gradient(
+      at 0% 0%,
+      rgba(14, 165, 233, 0.08) 0px,
+      transparent 50%
+    ),
+    radial-gradient(at 100% 100%, rgba(245, 158, 11, 0.05) 0px, transparent 50%);
+  color: #e2e8f0;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/85,
+html.dark .bg-white\/90,
+html.dark .bg-white\/95 {
+  background-color: #0f1c2e !important;
+  color: #f1f5f9;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-100 {
+  background-color: #16253b !important;
+}
+
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-300 {
+  border-color: #243650 !important;
+}
+
+html.dark .divide-slate-100 > :not(:last-child),
+html.dark .divide-slate-200 > :not(:last-child) {
+  border-color: #243650 !important;
+}
+
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #132238 !important;
+  color: #f8fafc !important;
+  border-color: #2b405f !important;
+}
+
+.bg-industrial-grid {
+  background-image: linear-gradient(
+      to right,
+      rgba(255, 255, 255, 0.05) 1px,
+      transparent 1px
+    ),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Slim modern scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.6);
+}
+
+/* Official Print Styles */
+@media print {
+  @page {
+    size: A5 landscape;
+    margin: 4mm;
+  }
+
+  html.dark body,
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Reset ALL html.dark overrides when printing so dark mode prints crisp black-on-white */
+  html.dark .bg-white,
+  html.dark .bg-white\/85,
+  html.dark .bg-white\/90,
+  html.dark .bg-white\/95 {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  html.dark .bg-slate-50,
+  html.dark .bg-slate-50\/70 {
+    background-color: #f8fafc !important;
+    color: #000000 !important;
+  }
+
+  html.dark .bg-slate-100 {
+    background-color: #f1f5f9 !important;
+    color: #000000 !important;
+  }
+
+  html.dark .border-slate-100,
+  html.dark .border-slate-200,
+  html.dark .border-slate-200\/80,
+  html.dark .border-slate-200\/90,
+  html.dark .border-slate-300 {
+    border-color: #cbd5e1 !important;
+  }
+
+  html.dark .divide-slate-100 > :not(:last-child),
+  html.dark .divide-slate-200 > :not(:last-child) {
+    border-color: #cbd5e1 !important;
+  }
+
+  html.dark .text-slate-900,
+  html.dark .text-slate-800 {
+    color: #0f172a !important;
+  }
+
+  html.dark .text-slate-700,
+  html.dark .text-slate-600 {
+    color: #334155 !important;
+  }
+
+  html.dark .text-slate-500 {
+    color: #475569 !important;
+  }
+
+  html.dark input,
+  html.dark select,
+  html.dark textarea {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    border-color: #334155 !important;
+  }
+
+  html.dark .print-sheet,
+  .print-sheet {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

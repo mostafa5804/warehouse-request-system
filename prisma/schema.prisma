@@ -1,0 +1,599 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Department {
+  id               String            @id @default(cuid())
+  name             String            @unique
+  code             String            @unique
+  isActive         Boolean           @default(true)
+  createdAt        DateTime          @default(now())
+  users            User[]
+  materialRequests MaterialRequest[]
+  purchaseRequests PurchaseRequest[]
+  returnRecords    ReturnRecord[]
+  fuelRequests     FuelRequest[]
+}
+
+model User {
+  id                      String            @id @default(cuid())
+  fullName                String
+  username                String            @unique
+  passwordHash            String
+  role                    String // ADMIN | REQUESTER | UNIT_SUPERVISOR | SUPPORT_SUPERVISOR | SITE_SUPERVISOR | WAREHOUSE_SUPERVISOR | PROCUREMENT | FINANCE | SECURITY
+  departmentId            String?
+  department              Department?       @relation(fields: [departmentId], references: [id])
+  phone                   String?
+  messengerChatId         String?
+  signatureDataUrl        String?
+  canRequestFuel          Boolean            @default(false)
+  canRequestAdvance       Boolean            @default(false)
+  canRequestNoInvoice     Boolean            @default(false)
+  canRequestDailyWage     Boolean            @default(false)
+  pushEnabled             Boolean            @default(true)
+  pushSoundEnabled        Boolean            @default(true)
+  isActive                Boolean            @default(true)
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+  materialRequests        MaterialRequest[] @relation("RequesterRequests")
+  purchaseRequests        PurchaseRequest[] @relation("RequesterPurchases")
+  createdPurchaseRequests PurchaseRequest[] @relation("PurchaseCreator")
+  purchaseBatches         PurchaseBatch[]   @relation("BatchCreator")
+  confirmedBatches        PurchaseBatch[]   @relation("BatchConfirmer")
+  financeReviewedBatches  PurchaseBatch[]   @relation("BatchFinanceReviewer")
+  deliveriesMade          DeliveryRecord[]  @relation("DeliveryMaker")
+  deliveriesConfirmed     DeliveryRecord[]  @relation("DeliveryConfirmer")
+  approvals               ApprovalRecord[]
+  auditLogs               AuditLog[]
+  notifications           Notification[]
+  returnsSubmitted        ReturnRecord[]    @relation("ReturnSubmitter")
+  returnsConfirmed        ReturnRecord[]    @relation("ReturnConfirmer")
+  fuelRequests            FuelRequest[]     @relation("FuelRequester")
+  fuelApprovals           FuelRequest[]     @relation("FuelApprover")
+  fuelDeliveries          FuelRequest[]     @relation("FuelDeliverer")
+  exitPermitsIssued       ExitPermit[]        @relation("ExitIssuer")
+  exitPermitsReviewed     ExitPermit[]        @relation("ExitSecurity")
+  pushSubscriptions       PushSubscription[]
+  advanceRequestsCreated  AdvanceRequest[]    @relation("AdvanceCreator")
+  advanceRequestsApproved AdvanceRequest[]    @relation("AdvanceApprover")
+  noInvoiceCreated        NoInvoicePurchase[] @relation("NoInvoiceCreator")
+  noInvoiceApproved       NoInvoicePurchase[] @relation("NoInvoiceApprover")
+  noInvoiceSettled        NoInvoicePurchase[] @relation("NoInvoiceSettler")
+  dailyWagesCreated       DailyWageForm[]     @relation("DailyWageCreator")
+  dailyWagesApproved      DailyWageForm[]     @relation("DailyWageApprover")
+  dailyWagesPaid          DailyWageForm[]     @relation("DailyWagePayer")
+}
+
+model SystemSetting {
+  id                      String   @id @default("default")
+  companyName             String   @default("شرکت نمونه")
+  projectName             String   @default("پروژه نمونه کارگاهی")
+  warehouseFormCode       String   @default("FM 225-040")
+  purchaseFormCode        String   @default("FM 225-041")
+  logoUrl                 String   @default("/images/company-logo.svg")
+  appIconUrl              String   @default("/images/icon-192.png")
+  enableUnitSupervisor    Boolean  @default(false)
+  enableSupportSupervisor Boolean  @default(false)
+  slaThresholdHours       Int      @default(24)
+  publicBaseUrl           String?
+  baleBotToken            String?
+  telegramBotToken        String?
+  webhookUrl              String?
+  vapidPublicKey          String?
+  vapidPrivateKey         String?
+  updatedAt               DateTime @updatedAt
+}
+
+model DocumentSequence {
+  id         String @id @default(cuid())
+  docType    String // REQ | PUR | DEL | GRN | RET
+  jalaliYear Int
+  lastNumber Int    @default(0)
+
+  @@unique([docType, jalaliYear])
+}
+
+model MaterialRequest {
+  id                String                @id @default(cuid())
+  requestNumber     String                @unique
+  documentCode      String                @default("FM 225-040")
+  jalaliDate        String
+  departmentId      String
+  department        Department            @relation(fields: [departmentId], references: [id])
+  requesterId       String
+  requester         User                  @relation("RequesterRequests", fields: [requesterId], references: [id])
+  receiverName      String?
+  priority          String                @default("NORMAL") // NORMAL | URGENT | CRITICAL
+  purchaseMode      String                @default("INDIVIDUAL") // INDIVIDUAL | AWAITING_CONSOLIDATION | CONSOLIDATED
+  isArchived        Boolean               @default(false)
+  notes             String?
+  status            String
+  rejectionReason   String?
+  purchaseRequestId String?
+  purchaseRequest   PurchaseRequest?      @relation("LinkedMaterialRequests", fields: [purchaseRequestId], references: [id], onDelete: SetNull)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  items             MaterialRequestItem[]
+  deliveries        DeliveryRecord[]
+  approvals         ApprovalRecord[]
+  auditLogs         AuditLog[]
+
+  @@index([status, createdAt])
+  @@index([departmentId])
+  @@index([requesterId])
+  @@index([isArchived, createdAt])
+}
+
+model MaterialRequestItem {
+  id                      String                   @id @default(cuid())
+  requestId               String
+  request                 MaterialRequest          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  rowNumber               Int
+  description             String
+  unit                    String
+  requestedQty            Float
+  approvedQty             Float?
+  availableQty            Float                    @default(0)
+  shortageQty             Float                    @default(0)
+  receivedFromPurchaseQty Float                    @default(0)
+  deliveredQty            Float                    @default(0)
+  notes                   String?
+  warehouseNotes          String?
+  imageUrl                String?
+  purchaseItems           PurchaseRequestItem[]
+  purchaseAllocations     PurchaseItemAllocation[]
+  deliveryItems           DeliveryRecordItem[]
+}
+
+model PurchaseRequest {
+  id                    String                @id @default(cuid())
+  purchaseNumber        String                @unique
+  documentCode          String                @default("FM 225-041")
+  jalaliDate            String
+  isConsolidated        Boolean               @default(false)
+  sourceRequestNumbers  String?
+  isArchived            Boolean               @default(false)
+  materialRequestId     String?
+  departmentId          String
+  department            Department            @relation(fields: [departmentId], references: [id])
+  requesterId           String
+  requester             User                  @relation("RequesterPurchases", fields: [requesterId], references: [id])
+  createdById           String?
+  createdBy             User?                 @relation("PurchaseCreator", fields: [createdById], references: [id])
+  status                String                @default("PENDING_SITE_APPROVAL") // PENDING_SITE_APPROVAL | REJECTED | OPEN | IN_PROGRESS | PARTIALLY_DELIVERED | DELIVERED_TO_WAREHOUSE | COMPLETED
+  rejectionReason       String?
+  notes                 String?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  materialRequests      MaterialRequest[]     @relation("LinkedMaterialRequests")
+  items                 PurchaseRequestItem[]
+  batches               PurchaseBatch[]
+  approvals             ApprovalRecord[]
+
+  @@index([status, createdAt])
+  @@index([departmentId])
+  @@index([isArchived, createdAt])
+}
+
+model PurchaseRequestItem {
+  id                     String                   @id @default(cuid())
+  purchaseRequestId      String
+  purchaseRequest        PurchaseRequest          @relation(fields: [purchaseRequestId], references: [id], onDelete: Cascade)
+  materialRequestItemId  String?
+  materialRequestItem    MaterialRequestItem?     @relation(fields: [materialRequestItemId], references: [id], onDelete: SetNull)
+  rowNumber              Int
+  description            String
+  unit                   String
+  initialShortageQty     Float                    @default(0)
+  requiredQty            Float
+  purchasedQty           Float                    @default(0)
+  receivedByWarehouseQty Float                    @default(0)
+  notes                  String?
+  allocations            PurchaseItemAllocation[]
+  batchItems             PurchaseBatchItem[]
+}
+
+model PurchaseItemAllocation {
+  id                    String              @id @default(cuid())
+  purchaseRequestItemId String
+  purchaseRequestItem   PurchaseRequestItem @relation(fields: [purchaseRequestItemId], references: [id], onDelete: Cascade)
+  materialRequestItemId String
+  materialRequestItem   MaterialRequestItem @relation(fields: [materialRequestItemId], references: [id], onDelete: Cascade)
+  allocatedQty          Float
+  receivedQty           Float               @default(0)
+}
+
+model PurchaseBatch {
+  id                    String              @id @default(cuid())
+  batchNumber           String              @unique
+  purchaseRequestId     String
+  purchaseRequest       PurchaseRequest     @relation(fields: [purchaseRequestId], references: [id], onDelete: Cascade)
+  createdById           String
+  createdBy             User                @relation("BatchCreator", fields: [createdById], references: [id])
+  jalaliDate            String
+  supplierName          String?
+  invoiceNumber         String?
+  totalAmount           Float?
+  invoiceImageUrl       String?
+  notes                 String?
+  status                String              @default("PENDING_WAREHOUSE_RECEIPT") // PENDING_WAREHOUSE_RECEIPT | CONFIRMED_BY_WAREHOUSE
+  confirmedById         String?
+  confirmedBy           User?               @relation("BatchConfirmer", fields: [confirmedById], references: [id])
+  confirmedAt           DateTime?
+  confirmedJalaliDate   String?
+  financeStatus         String              @default("PENDING_REVIEW") // PENDING_REVIEW | APPROVED | REJECTED
+  financeNote           String?
+  financeReviewedById   String?
+  financeReviewedBy     User?               @relation("BatchFinanceReviewer", fields: [financeReviewedById], references: [id])
+  financeReviewedJalali String?
+  createdAt             DateTime            @default(now())
+  items                 PurchaseBatchItem[]
+
+  @@index([purchaseRequestId])
+  @@index([financeStatus])
+}
+
+model PurchaseBatchItem {
+  id                    String              @id @default(cuid())
+  batchId               String
+  batch                 PurchaseBatch       @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  purchaseRequestItemId String
+  purchaseRequestItem   PurchaseRequestItem @relation(fields: [purchaseRequestItemId], references: [id], onDelete: Cascade)
+  quantity              Float
+  unitPrice             Float?
+  notes                 String?
+}
+
+model DeliveryRecord {
+  id                       String               @id @default(cuid())
+  deliveryNumber           String               @unique
+  materialRequestId        String
+  materialRequest          MaterialRequest      @relation(fields: [materialRequestId], references: [id], onDelete: Cascade)
+  deliveredById            String
+  deliveredBy              User                 @relation("DeliveryMaker", fields: [deliveredById], references: [id])
+  receiverName             String
+  confirmationMethod       String // ON_SCREEN_SIGNATURE | REQUESTER_PANEL
+  receiverSignatureDataUrl String?
+  status                   String // PENDING_CONFIRMATION | CONFIRMED
+  confirmedById            String?
+  confirmedBy              User?                @relation("DeliveryConfirmer", fields: [confirmedById], references: [id])
+  confirmedAt              DateTime?
+  confirmedJalaliDate      String?
+  jalaliDate               String
+  notes                    String?
+  createdAt                DateTime             @default(now())
+  items                    DeliveryRecordItem[]
+}
+
+model DeliveryRecordItem {
+  id                    String              @id @default(cuid())
+  deliveryRecordId      String
+  deliveryRecord        DeliveryRecord      @relation(fields: [deliveryRecordId], references: [id], onDelete: Cascade)
+  materialRequestItemId String
+  materialRequestItem   MaterialRequestItem @relation(fields: [materialRequestItemId], references: [id], onDelete: Cascade)
+  quantity              Float
+  notes                 String?
+}
+
+model ApprovalRecord {
+  id                String           @id @default(cuid())
+  materialRequestId String?
+  materialRequest   MaterialRequest? @relation(fields: [materialRequestId], references: [id], onDelete: Cascade)
+  purchaseRequestId String?
+  purchaseRequest   PurchaseRequest? @relation(fields: [purchaseRequestId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role              String
+  signerName        String
+  action            String // SUBMITTED | APPROVED | REJECTED | CHECKED | PURCHASED
+  comment           String?
+  signatureDataUrl  String?
+  verificationCode  String
+  jalaliDateTime    String
+  createdAt         DateTime         @default(now())
+
+  @@index([materialRequestId])
+  @@index([purchaseRequestId])
+}
+
+model AuditLog {
+  id                String           @id @default(cuid())
+  entityType        String // MATERIAL_REQUEST | PURCHASE_REQUEST | DELIVERY | SYSTEM
+  entityId          String
+  materialRequestId String?
+  materialRequest   MaterialRequest? @relation(fields: [materialRequestId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action            String
+  details           String
+  jalaliDateTime    String
+  createdAt         DateTime         @default(now())
+
+  @@index([entityId, createdAt])
+  @@index([materialRequestId, createdAt])
+}
+
+model Notification {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  message        String
+  link           String?
+  isRead         Boolean  @default(false)
+  externalStatus String? // SKIPPED | SENT | FAILED
+  jalaliDateTime String
+  createdAt      DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
+}
+
+model ReturnRecord {
+  id                  String             @id @default(cuid())
+  returnNumber        String             @unique
+  jalaliDate          String
+  departmentId        String
+  department          Department         @relation(fields: [departmentId], references: [id])
+  submittedById       String
+  submittedBy         User               @relation("ReturnSubmitter", fields: [submittedById], references: [id])
+  reason              String?
+  status              String             @default("PENDING_WAREHOUSE") // PENDING_WAREHOUSE | CONFIRMED
+  confirmedById       String?
+  confirmedBy         User?              @relation("ReturnConfirmer", fields: [confirmedById], references: [id])
+  confirmedJalaliDate String?
+  warehouseNotes      String?
+  createdAt           DateTime           @default(now())
+  items               ReturnRecordItem[]
+}
+
+model ReturnRecordItem {
+  id             String       @id @default(cuid())
+  returnRecordId String
+  returnRecord   ReturnRecord @relation(fields: [returnRecordId], references: [id], onDelete: Cascade)
+  rowNumber      Int
+  description    String
+  unit           String
+  quantity       Float
+  condition      String       @default("سالم")
+  notes          String?
+}
+
+model FuelRecipient {
+  id           String        @id @default(cuid())
+  name         String        @unique
+  type         String        @default("CONTRACTOR") // CONTRACTOR | COMPANY | OTHER
+  code         String?
+  phone        String?
+  notes        String?
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  fuelRequests FuelRequest[]
+}
+
+model FuelItemType {
+  id               String            @id @default(cuid())
+  name             String            @unique
+  unit             String            @default("لیتر")
+  isActive         Boolean           @default(true)
+  createdAt        DateTime          @default(now())
+  fuelRequestItems FuelRequestItem[]
+}
+
+model FuelRequest {
+  id                       String            @id @default(cuid())
+  requestNumber            String            @unique
+  jalaliDate               String
+  departmentId             String?
+  department               Department?       @relation(fields: [departmentId], references: [id])
+  requesterId              String
+  requester                User              @relation("FuelRequester", fields: [requesterId], references: [id])
+  recipientId              String
+  recipient                FuelRecipient     @relation(fields: [recipientId], references: [id])
+  machineInfo              String?
+  notes                    String?
+  status                   String            @default("PENDING_SUPERVISOR") // PENDING_SUPERVISOR | PENDING_WAREHOUSE | DELIVERED | REJECTED
+  rejectionReason          String?
+  approvedById             String?
+  approvedBy               User?             @relation("FuelApprover", fields: [approvedById], references: [id])
+  approvedAt               DateTime?
+  approvedJalaliDate       String?
+  supervisorNotes          String?
+  deliveredById            String?
+  deliveredBy              User?             @relation("FuelDeliverer", fields: [deliveredById], references: [id])
+  deliveredAt              DateTime?
+  deliveredJalaliDate      String?
+  driverOrReceiverName     String?
+  receiverSignatureDataUrl String?
+  warehouseNotes           String?
+  createdAt                DateTime          @default(now())
+  updatedAt                DateTime          @updatedAt
+  items                    FuelRequestItem[]
+
+  @@index([status, createdAt])
+  @@index([requesterId])
+}
+
+model FuelRequestItem {
+  id            String       @id @default(cuid())
+  fuelRequestId String
+  fuelRequest   FuelRequest  @relation(fields: [fuelRequestId], references: [id], onDelete: Cascade)
+  itemTypeId    String
+  itemType      FuelItemType @relation(fields: [itemTypeId], references: [id])
+  itemName      String
+  unit          String
+  requestedQty  Float
+  approvedQty   Float?
+  deliveredQty  Float?
+  notes         String?
+}
+
+model ExitPermit {
+  id                       String           @id @default(cuid())
+  permitNumber             String           @unique
+  jalaliDate               String
+  sourceType               String           @default("DELIVERY") // DELIVERY | FUEL | MANUAL
+  sourceReference          String?
+  materialRequestId        String?
+  fuelRequestId            String?
+  issuedById               String
+  issuedBy                 User             @relation("ExitIssuer", fields: [issuedById], references: [id])
+  delivererName            String
+  receiverName             String
+  receiverSignatureDataUrl String?
+  driverOrCarrier          String?
+  vehicleType              String?
+  plateNumber              String?
+  destinationCompany       String?
+  siteSupervisorName       String?
+  siteSupervisorSigDataUrl String?
+  status                   String           @default("PENDING_SECURITY") // PENDING_SECURITY | APPROVED | REJECTED
+  securityReviewerId       String?
+  securityReviewer         User?            @relation("ExitSecurity", fields: [securityReviewerId], references: [id])
+  securityReviewedAt       DateTime?
+  securityJalaliDateTime   String?
+  securityNote             String?
+  notes                    String?
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
+  items                    ExitPermitItem[]
+}
+
+model ExitPermitItem {
+  id           String     @id @default(cuid())
+  exitPermitId String
+  exitPermit   ExitPermit @relation(fields: [exitPermitId], references: [id], onDelete: Cascade)
+  rowNumber    Int
+  description  String
+  quantity     Float
+  unit         String
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+}
+
+model AdvanceRequest {
+  id                        String    @id @default(cuid())
+  formNumber                String    @unique
+  documentCode              String    @default("FM12")
+  jalaliDate                String
+  addressedTo               String    @default("سرپرست کارگاه")
+  applicantName             String
+  nationalCode              String?
+  shebaNumber               String?
+  bankName                  String?
+  applicantUnit             String
+  reason                    String
+  requestedAmount           Float
+  applicantSignatureDataUrl String?
+  approvedAmount            Float?
+  supervisorName            String?
+  supervisorSignatureDataUrl String?
+  supervisorJalaliDate      String?
+  approvedById              String?
+  approvedBy                User?     @relation("AdvanceApprover", fields: [approvedById], references: [id])
+  installmentMonths         Int?
+  paymentMethod             String? // CHECK | CASH
+  checkNumber               String?
+  receivedAmount            Float?
+  receiverName              String?
+  receiverSignatureDataUrl  String?
+  status                    String    @default("PENDING_SUPERVISOR") // PENDING_SUPERVISOR | APPROVED | PAID | REJECTED
+  notes                     String?
+  purchaseRequestId         String?
+  createdById               String
+  createdBy                 User      @relation("AdvanceCreator", fields: [createdById], references: [id])
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+}
+
+model NoInvoicePurchase {
+  id                         String                  @id @default(cuid())
+  formNumber                 String                  @unique
+  documentCode               String                  @default("FM15")
+  jalaliDate                 String
+  officeOrSiteName           String
+  requesterName              String
+  requesterSignatureDataUrl  String?
+  pettyCashName              String?
+  pettyCashSignatureDataUrl  String?
+  siteSupervisorName         String?
+  siteSupervisorSigDataUrl   String?
+  techManagerName            String?
+  techManagerSigDataUrl      String?
+  totalAmount                Float                   @default(0)
+  status                     String                  @default("PENDING_SUPERVISOR") // PENDING_SUPERVISOR | APPROVED | SETTLED | REJECTED
+  notes                      String?
+  purchaseRequestId          String?
+  createdById                String
+  createdBy                  User                    @relation("NoInvoiceCreator", fields: [createdById], references: [id])
+  approvedById               String?
+  approvedBy                 User?                   @relation("NoInvoiceApprover", fields: [approvedById], references: [id])
+  approvedJalaliDate         String?
+  settledById                String?
+  settledBy                  User?                   @relation("NoInvoiceSettler", fields: [settledById], references: [id])
+  settledJalaliDate          String?
+  createdAt                  DateTime                @default(now())
+  updatedAt                  DateTime                @updatedAt
+  items                      NoInvoicePurchaseItem[]
+}
+
+model NoInvoicePurchaseItem {
+  id                  String            @id @default(cuid())
+  noInvoicePurchaseId String
+  noInvoicePurchase   NoInvoicePurchase @relation(fields: [noInvoicePurchaseId], references: [id], onDelete: Cascade)
+  rowNumber           Int
+  description         String
+  quantity            Float
+  price               Float
+  notes               String?
+}
+
+model DailyWageForm {
+  id                   String   @id @default(cuid())
+  formNumber           String   @unique
+  documentCode         String   @default("FM16")
+  jalaliDate           String
+  workerFullName       String
+  nationalCode         String?
+  workDays             Float
+  fromJalaliDate       String
+  toJalaliDate         String
+  dailyWage            Float
+  projectName          String
+  totalAmount          Float
+  taxPercent           Float    @default(0)
+  taxAmount            Float    @default(0)
+  netPayable           Float
+  shebaNumber          String
+  bankName             String?
+  paymentMethod        String?
+  payerName            String?
+  supervisorName       String?
+  supervisorSigDataUrl String?
+  approvedById         String?
+  approvedBy           User?    @relation("DailyWageApprover", fields: [approvedById], references: [id])
+  approvedJalaliDate   String?
+  paidById             String?
+  paidBy               User?    @relation("DailyWagePayer", fields: [paidById], references: [id])
+  paidJalaliDate       String?
+  status               String   @default("PENDING_SUPERVISOR") // PENDING_SUPERVISOR | APPROVED | PAID | REJECTED
+  notes                String?
+  purchaseRequestId    String?
+  createdById          String
+  createdBy            User     @relation("DailyWageCreator", fields: [createdById], references: [id])
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}

@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js build outputs
+.next/
+out/
+build/
+tsconfig.tsbuildinfo
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# SQLite databases
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-wal
+prisma/*.db-shm
+
+# User uploads & runtime data (keep empty dirs via .gitkeep)
+public/uploads/*
+!public/uploads/.gitkeep
+data/*
+!data/.gitkeep
+
+# Logs, archives, backups & keys
+*.log
+npm-debug.log*
+*.tar.gz
+*.zip
+backups/
+.DS_Store
+Thumbs.db
+*.pem
+*.key

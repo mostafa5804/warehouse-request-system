@@ -1,0 +1,30 @@
+{
+  "name": "سامانه انبارداری و تدارکات شرکت نمونه",
+  "short_name": "انبار نصر",
+  "description": "سیستم جامع درخواست کالا، کنترل موجودی و خرید پروژه پروژه نمونه کارگاهی",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#0a1628",
+  "theme_color": "#0a1628",
+  "dir": "rtl",
+  "lang": "fa",
+  "icons": [
+    {
+      "src": "/images/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images/company-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
