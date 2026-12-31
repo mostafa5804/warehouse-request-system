@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { isSuperEditor } from "@/lib/constants";
-import { recalculateMaterialRequestStatus, sanitizePurchaseForRole } from "@/lib/workflow";
+import { canSeeFinancials, isSuperEditor } from "@/lib/constants";
+import {
+  canUserActAsBuyer,
+  isAssignedCustomBuyer,
+  recalculateMaterialRequestStatus,
+  sanitizePurchaseForRole,
+} from "@/lib/workflow";
 import { toJalaliDateTime } from "@/lib/jalali";
 import { generateVerificationCode } from "@/lib/sequence";
 import { sendNotifications } from "@/lib/notifications";
@@ -30,21 +35,6 @@ export async function GET(
     return NextResponse.json({ error: "احراز هویت نشده" }, { status: 401 });
   }
 
-  if (
-    ![
-      "ADMIN",
-      "SITE_SUPERVISOR",
-      "WAREHOUSE_SUPERVISOR",
-      "PROCUREMENT",
-      "FINANCE",
-    ].includes(user.role)
-  ) {
-    return NextResponse.json(
-      { error: "شما مجوز مشاهده این درخواست خرید را ندارید" },
-      { status: 403 }
-    );
-  }
-
   const { id } = await context.params;
 
   const purchase = await prisma.purchaseRequest.findUnique({
@@ -52,6 +42,8 @@ export async function GET(
     include: {
       department: true,
       requester: { select: { id: true, fullName: true } },
+      assignedBuyer: { select: { id: true, fullName: true, role: true } },
+      assignedBuyerBy: { select: { id: true, fullName: true } },
       materialRequests: {
         select: {
           id: true,
@@ -91,6 +83,36 @@ export async function GET(
     return NextResponse.json({ error: "درخواست خرید یافت نشد" }, { status: 404 });
   }
 
+  const assignedToMe = isAssignedCustomBuyer(user, purchase);
+  const isPrivilegedViewer = [
+    "ADMIN",
+    "SITE_SUPERVISOR",
+    "WAREHOUSE_SUPERVISOR",
+    "PROCUREMENT",
+    "FINANCE",
+  ].includes(user.role);
+
+  // Unrelated users cannot access purchases not assigned to them
+  if (!isPrivilegedViewer && !assignedToMe) {
+    return NextResponse.json(
+      { error: "شما مجوز مشاهده این درخواست خرید را ندارید" },
+      { status: 403 }
+    );
+  }
+
+  // Default PROCUREMENT buyer is blocked when purchase is delegated to another user
+  if (
+    user.role === "PROCUREMENT" &&
+    purchase.customBuyerEnabled &&
+    purchase.assignedBuyerId &&
+    purchase.assignedBuyerId !== user.id
+  ) {
+    return NextResponse.json(
+      { error: "این برگه خرید به شخص دیگری ارجاع داده شده و در صف کار شما نیست" },
+      { status: 403 }
+    );
+  }
+
   if (purchase.isArchived && !isSuperEditor(user.role)) {
     return NextResponse.json(
       { error: "این درخواست خرید آرشیو شده است" },
@@ -100,6 +122,7 @@ export async function GET(
 
   if (
     user.role === "PROCUREMENT" &&
+    !assignedToMe &&
     ["PENDING_SITE_APPROVAL", "REJECTED"].includes(purchase.status)
   ) {
     return NextResponse.json(
@@ -137,7 +160,8 @@ export async function GET(
   });
   const sanitized = sanitizePurchaseForRole(
     purchase as unknown as Record<string, unknown>,
-    user.role
+    user.role,
+    user.id
   ) as Record<string, unknown>;
 
   return NextResponse.json({
@@ -148,6 +172,11 @@ export async function GET(
       canArchive: isSuperEditor(user.role),
       canSiteReview:
         purchase.status === "PENDING_SITE_APPROVAL" && isSuperEditor(user.role),
+      canActAsBuyer: canUserActAsBuyer(user, purchase),
+      canAssignBuyer: ["ADMIN", "SITE_SUPERVISOR", "WAREHOUSE_SUPERVISOR"].includes(
+        user.role
+      ),
+      canSeeFinancials: canSeeFinancials(user.role) || assignedToMe,
     },
     settings: settings
       ? {
@@ -426,12 +455,22 @@ export async function PATCH(
       });
 
       if (decision === "APPROVE") {
-        await sendNotifications({
-          roles: ["PROCUREMENT"],
-          title: `درخواست خرید تاییدشده جدید (${purchase.purchaseNumber})`,
-          message: `سرپرست کارگاه برگه خرید ${purchase.purchaseNumber} را تایید کرد و اکنون در کارتابل شما جهت خرید فعال است.`,
-          link: `/purchases/${id}`,
-        });
+        if (purchase.customBuyerEnabled && purchase.assignedBuyerId) {
+          await sendNotifications({
+            userIds: [purchase.assignedBuyerId],
+            excludeUserId: user.id,
+            title: `درخواست خرید ارجاع‌شده تایید شد (${purchase.purchaseNumber})`,
+            message: `سرپرست کارگاه برگه خرید ${purchase.purchaseNumber} را تایید کرد و اکنون در بخش «خریدهای ارجاع‌شده به من» جهت اقدام فعال است.`,
+            link: `/purchases/${id}`,
+          });
+        } else {
+          await sendNotifications({
+            roles: ["PROCUREMENT"],
+            title: `درخواست خرید تاییدشده جدید (${purchase.purchaseNumber})`,
+            message: `سرپرست کارگاه برگه خرید ${purchase.purchaseNumber} را تایید کرد و اکنون در کارتابل شما جهت خرید فعال است.`,
+            link: `/purchases/${id}`,
+          });
+        }
       } else if (purchase.createdById) {
         await sendNotifications({
           userIds: [purchase.createdById],
@@ -630,17 +669,131 @@ export async function PATCH(
     }
   }
 
-  // 4. Procurement status update (OPEN -> IN_PROGRESS)
-  if (!["PROCUREMENT", "ADMIN", "SITE_SUPERVISOR"].includes(user.role)) {
+  // 3.5. Custom Buyer Assignment (ADMIN, SITE_SUPERVISOR, WAREHOUSE_SUPERVISOR)
+  if (body.action === "ASSIGN_BUYER") {
+    if (
+      !["ADMIN", "SITE_SUPERVISOR", "WAREHOUSE_SUPERVISOR"].includes(user.role)
+    ) {
+      return NextResponse.json(
+        { error: "فقط مدیر سیستم، سرپرست کارگاه و سرپرست انبار مجاز به ارجاع خرید هستند" },
+        { status: 403 }
+      );
+    }
+
+    const enabled = Boolean(body.customBuyerEnabled);
+    const targetUserId =
+      enabled && typeof body.assignedBuyerId === "string"
+        ? body.assignedBuyerId.trim()
+        : null;
+    const note =
+      typeof body.assignedBuyerNote === "string"
+        ? body.assignedBuyerNote.trim().slice(0, 500) || null
+        : null;
+
+    let targetUser: { id: string; fullName: string } | null = null;
+    if (enabled) {
+      if (!targetUserId) {
+        return NextResponse.json(
+          { error: "لطفاً شخص مقصد جهت ارجاع خرید را انتخاب کنید" },
+          { status: 400 }
+        );
+      }
+      targetUser = await prisma.user.findFirst({
+        where: { id: targetUserId, isActive: true },
+        select: { id: true, fullName: true },
+      });
+      if (!targetUser) {
+        return NextResponse.json(
+          { error: "کاربر انتخاب‌شده یافت نشد یا غیرفعال است" },
+          { status: 400 }
+        );
+      }
+    }
+
+    const now = new Date();
+    const updated = await prisma.$transaction(async (tx) => {
+      const pr = await tx.purchaseRequest.update({
+        where: { id },
+        data: {
+          customBuyerEnabled: enabled,
+          assignedBuyerId: enabled ? targetUser!.id : null,
+          assignedBuyerById: user.id,
+          assignedBuyerAt: now,
+          assignedBuyerNote: enabled ? note : null,
+        },
+        include: {
+          assignedBuyer: { select: { id: true, fullName: true, role: true } },
+          assignedBuyerBy: { select: { id: true, fullName: true } },
+        },
+      });
+
+      if (purchase.materialRequestId) {
+        await tx.materialRequest.updateMany({
+          where: { id: purchase.materialRequestId },
+          data: {
+            customBuyerEnabled: enabled,
+            assignedBuyerId: enabled ? targetUser!.id : null,
+            assignedBuyerById: user.id,
+            assignedBuyerAt: now,
+            assignedBuyerNote: enabled ? note : null,
+          },
+        });
+      }
+
+      const logDetails = enabled
+        ? `ارجاع خرید برگه ${purchase.purchaseNumber} به «${targetUser!.fullName}» توسط ${user.fullName}${note ? ` — یادداشت: ${note}` : ""}`
+        : `لغو ارجاع موردی برگه ${purchase.purchaseNumber} و بازگشت به مسئول خرید اصلی توسط ${user.fullName}`;
+
+      await tx.auditLog.create({
+        data: {
+          entityType: "PURCHASE_REQUEST",
+          entityId: purchase.purchaseNumber,
+          materialRequestId: purchase.materialRequestId,
+          userId: user.id,
+          action: enabled ? "ASSIGN_CUSTOM_BUYER" : "UNASSIGN_CUSTOM_BUYER",
+          details: logDetails,
+          jalaliDateTime,
+        },
+      });
+
+      return pr;
+    });
+
+    if (enabled && targetUser) {
+      await sendNotifications({
+        userIds: [targetUser.id],
+        excludeUserId: user.id,
+        title: `ارجاع برگه خرید به شما (${purchase.purchaseNumber})`,
+        message: `${user.fullName} خرید برگه ${purchase.purchaseNumber} را به شما ارجاع داد.${note ? ` یادداشت: ${note}` : ""}`,
+        link: `/purchases/${id}`,
+      });
+    } else if (
+      !enabled &&
+      !["PENDING_SITE_APPROVAL", "REJECTED", "COMPLETED"].includes(purchase.status)
+    ) {
+      await sendNotifications({
+        roles: ["PROCUREMENT"],
+        excludeUserId: user.id,
+        title: `بازگشت برگه خرید به صف خرید (${purchase.purchaseNumber})`,
+        message: `برگه خرید ${purchase.purchaseNumber} توسط ${user.fullName} به مسئول خرید اصلی بازگردانده شد.`,
+        link: `/purchases/${id}`,
+      });
+    }
+
+    return NextResponse.json({ purchase: updated });
+  }
+
+  // 4. Buyer status update (OPEN -> IN_PROGRESS)
+  if (!canUserActAsBuyer(user, purchase)) {
     return NextResponse.json({ error: "عدم دسترسی" }, { status: 403 });
   }
 
   if (
-    user.role === "PROCUREMENT" &&
+    !isSuperEditor(user.role) &&
     ["PENDING_SITE_APPROVAL", "REJECTED", "COMPLETED"].includes(purchase.status)
   ) {
     return NextResponse.json(
-      { error: "در این وضعیت امکان تغییر برگه خرید برای مسئول خرید وجود ندارد" },
+      { error: "در این وضعیت امکان تغییر برگه خرید وجود ندارد" },
       { status: 403 }
     );
   }

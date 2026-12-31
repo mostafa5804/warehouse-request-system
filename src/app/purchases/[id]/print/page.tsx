@@ -3,12 +3,15 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowRight, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
+import { SmartBackButton } from "@/components/SmartBackButton";
 import {
   PurchasePrintSheet,
+  ROWS_PER_PAGE,
   type PurchasePrintDoc,
   type PurchasePrintSettings,
 } from "@/components/print/PurchasePrintSheet";
+import { toPersianDigits } from "@/lib/jalali";
 
 interface PrintPurchaseData {
   purchase: PurchasePrintDoc;
@@ -54,29 +57,28 @@ export default function PrintPurchaseRequestPage() {
   }
 
   const { purchase, settings } = data;
+  const totalPages = Math.max(1, Math.ceil((purchase.items?.length || 0) / ROWS_PER_PAGE));
 
   return (
     <div
       dir="rtl"
       className="min-h-screen bg-slate-200 py-6 px-4 print:bg-white print:p-0"
     >
-      <style>{`@media print { @page { size: A5 landscape; margin: 4mm; } thead { display: table-header-group; } tr, .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
+      <style>{`@media print { @page { size: A5 landscape; margin: 8mm; } html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } thead { display: table-header-group; } tr, .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
 
       {/* Print Controls */}
       <div className="no-print max-w-[794px] mx-auto mb-4 flex items-center justify-between bg-white p-3 rounded-xl shadow border border-slate-200">
-        <Link
-          href={`/purchases/${purchase.id}`}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-purple-700"
-        >
-          <ArrowRight className="w-4 h-4" />
-          بازگشت به صفحه خرید
-        </Link>
+        <SmartBackButton
+          fallbackHref={`/purchases/${purchase.id}`}
+          label="بازگشت"
+          variant="inline"
+        />
         <button
           onClick={() => window.print()}
           className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow cursor-pointer"
         >
           <Printer className="w-4 h-4" />
-          چاپ / ذخیره PDF (قطع افقی A5)
+          چاپ / ذخیره PDF ({toPersianDigits(totalPages)} برگ — قطع افقی A5)
         </button>
       </div>
 

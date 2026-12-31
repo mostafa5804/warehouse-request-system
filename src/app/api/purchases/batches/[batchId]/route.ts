@@ -8,6 +8,7 @@ import { isSuperEditor } from "@/lib/constants";
 import { toEnglishDigits, toJalaliDateTime } from "@/lib/jalali";
 import { saveUploadedImage } from "@/lib/uploads";
 import { sendNotifications } from "@/lib/notifications";
+import { canUserActAsBuyer } from "@/lib/workflow";
 
 const resubmitBatchSchema = z.object({
   supplierName: z.string().trim().max(200).nullable().optional(),
@@ -36,13 +37,6 @@ export async function PATCH(
     return NextResponse.json({ error: "احراز هویت نشده" }, { status: 401 });
   }
 
-  if (!["PROCUREMENT", "ADMIN", "SITE_SUPERVISOR"].includes(user.role)) {
-    return NextResponse.json(
-      { error: "شما مجوز اصلاح و ارسال مجدد نوبت خرید را ندارید" },
-      { status: 403 }
-    );
-  }
-
   const { batchId } = await context.params;
   let newInvoiceImageUrl: string | null = null;
 
@@ -56,6 +50,8 @@ export async function PATCH(
             purchaseNumber: true,
             isArchived: true,
             materialRequestId: true,
+            customBuyerEnabled: true,
+            assignedBuyerId: true,
           },
         },
       },
@@ -65,6 +61,13 @@ export async function PATCH(
       return NextResponse.json({ error: "نوبت خرید یافت نشد" }, { status: 404 });
     }
 
+    if (!canUserActAsBuyer(user, existing.purchaseRequest)) {
+      return NextResponse.json(
+        { error: "شما مجوز اصلاح و ارسال مجدد نوبت خرید این برگه را ندارید" },
+        { status: 403 }
+      );
+    }
+
     if (existing.purchaseRequest.isArchived && !isSuperEditor(user.role)) {
       return NextResponse.json(
         { error: "این برگه خرید آرشیو شده و قابل ویرایش نیست" },
@@ -72,7 +75,11 @@ export async function PATCH(
       );
     }
 
-    if (user.role === "PROCUREMENT" && existing.createdById !== user.id) {
+    if (
+      !isSuperEditor(user.role) &&
+      existing.createdById !== user.id &&
+      existing.purchaseRequest.assignedBuyerId !== user.id
+    ) {
       return NextResponse.json(
         { error: "فقط ثبت‌کننده این نوبت خرید مجاز به اصلاح و ارسال مجدد آن است" },
         { status: 403 }

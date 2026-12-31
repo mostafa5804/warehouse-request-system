@@ -17,6 +17,7 @@ import {
   EXIT_PERMIT_STATUS_LABELS,
 } from "@/lib/constants";
 import { formatJalaliPersian, formatNumberFa, toEnglishDigits, toPersianDigits } from "@/lib/jalali";
+import { loadSavedListState, saveListState, useScrollRestoration } from "@/lib/useListState";
 
 interface ExitPermitRow {
   id: string;
@@ -45,10 +46,22 @@ export default function ExitPermitsPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [permits, setPermits] = useState<ExitPermitRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState(
+    () => loadSavedListState("exit-permits", { status: "ALL", search: "" }).status
+  );
+  const [search, setSearch] = useState(
+    () => loadSavedListState("exit-permits", { status: "ALL", search: "" }).search
+  );
+  const [debouncedSearch, setDebouncedSearch] = useState(
+    () => loadSavedListState("exit-permits", { status: "ALL", search: "" }).search
+  );
   const [listError, setListError] = useState("");
+
+  useEffect(() => {
+    saveListState("exit-permits", { status: statusFilter, search });
+  }, [statusFilter, search]);
+
+  useScrollRestoration("exit-permits", !loading);
 
   // Manual creation modal
   const [showModal, setShowModal] = useState(false);

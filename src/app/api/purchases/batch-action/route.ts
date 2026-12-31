@@ -59,6 +59,8 @@ export async function POST(req: Request) {
 
     let processed = 0;
     let skipped = Math.max(0, ids.length - purchases.length);
+    let defaultProcCount = 0;
+    const assignedNotifyMap = new Map<string, string[]>();
 
     for (const pur of purchases) {
       if (pur.status !== "PENDING_SITE_APPROVAL") {
@@ -130,18 +132,34 @@ export async function POST(req: Request) {
 
       if (didProcess) {
         processed++;
+        if (pur.customBuyerEnabled && pur.assignedBuyerId) {
+          const arr = assignedNotifyMap.get(pur.assignedBuyerId) || [];
+          arr.push(pur.purchaseNumber);
+          assignedNotifyMap.set(pur.assignedBuyerId, arr);
+        } else {
+          defaultProcCount++;
+        }
       } else {
         skipped++;
       }
     }
 
-    if (processed > 0) {
+    if (defaultProcCount > 0) {
       await sendNotifications({
         roles: ["PROCUREMENT"],
         excludeUserId: user.id,
-        title: `تایید گروهی ${processed} برگه خرید`,
-        message: `${user.fullName} تعداد ${processed} برگه خرید را به‌صورت گروهی تایید و برای خرید باز کرد.`,
+        title: `تایید گروهی ${defaultProcCount} برگه خرید`,
+        message: `${user.fullName} تعداد ${defaultProcCount} برگه خرید را به‌صورت گروهی تایید و برای خرید باز کرد.`,
         link: "/purchases",
+      });
+    }
+    for (const [buyerId, nums] of assignedNotifyMap.entries()) {
+      await sendNotifications({
+        userIds: [buyerId],
+        excludeUserId: user.id,
+        title: `تایید ${nums.length} برگه خرید ارجاع‌شده به شما`,
+        message: `${user.fullName} برگه(های) خرید ${nums.join("، ")} ارجاع‌شده به شما را تایید کرد.`,
+        link: "/purchases?scope=assigned",
       });
     }
 

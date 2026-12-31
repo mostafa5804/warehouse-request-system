@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Fuel, Plus, Send, ShieldAlert, Trash2 } from "lucide-react";
 import { AppShell, AuthUser } from "@/components/AppShell";
+import { SmartBackButton } from "@/components/SmartBackButton";
 import { RECIPIENT_TYPE_LABELS } from "@/lib/constants";
 
 interface Recipient {
@@ -166,13 +167,7 @@ export default function NewFuelRequestPage() {
   return (
     <AppShell title="ثبت درخواست گازوئیل، سوخت و روان‌کارها">
       <div className="max-w-3xl mx-auto space-y-5">
-        <Link
-          href="/fuel"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-sky-700"
-        >
-          <ArrowRight className="w-4 h-4" />
-          بازگشت به لیست سوخت و کاردکس
-        </Link>
+        <SmartBackButton fallbackHref="/fuel" label="بازگشت" variant="pill" />
 
         {loadError && (
           <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold">

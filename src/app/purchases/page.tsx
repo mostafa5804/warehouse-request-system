@@ -12,6 +12,7 @@ import {
   normalizePersianText,
   toPersianDigits,
 } from "@/lib/jalali";
+import { loadSavedListState, saveListState, useScrollRestoration } from "@/lib/useListState";
 
 interface PurchaseRow {
   id: string;
@@ -20,6 +21,8 @@ interface PurchaseRow {
   status: string;
   isConsolidated?: boolean;
   sourceRequestNumbers?: string | null;
+  customBuyerEnabled?: boolean;
+  assignedBuyer?: { id: string; fullName: string } | null;
   department: { name: string };
   requester: { fullName: string };
   items: Array<{
@@ -57,18 +60,45 @@ export default function PurchasesListPage() {
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState(() => {
     if (typeof window !== "undefined") {
-      return new URLSearchParams(window.location.search).get("status") || "ALL";
+      const urlStatus = new URLSearchParams(window.location.search).get("status");
+      if (urlStatus) return urlStatus;
     }
-    return "ALL";
+    return loadSavedListState("purchases", { q: "", status: "ALL", archived: "0", viewMode: "list" }).status;
   });
-  const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
+  const [q, setQ] = useState(
+    () => loadSavedListState("purchases", { q: "", status: "ALL", archived: "0", viewMode: "list" }).q
+  );
+  const [debouncedQ, setDebouncedQ] = useState(
+    () => loadSavedListState("purchases", { q: "", status: "ALL", archived: "0", viewMode: "list" }).q
+  );
   const [basketPurchases, setBasketPurchases] = useState<PurchaseRow[]>([]);
-  const [showArchived, setShowArchived] = useState(false);
-  const [viewMode, setViewMode] = useState<"list" | "consolidate" | "basket">("list");
+  const [showArchived, setShowArchived] = useState(
+    () => loadSavedListState("purchases", { q: "", status: "ALL", archived: "0", viewMode: "list" }).archived === "1"
+  );
+  const [viewMode, setViewMode] = useState<"list" | "assigned" | "consolidate" | "basket">(() => {
+    if (typeof window !== "undefined") {
+      if (new URLSearchParams(window.location.search).get("scope") === "assigned") {
+        return "assigned";
+      }
+    }
+    const saved = loadSavedListState("purchases", { q: "", status: "ALL", archived: "0", viewMode: "list" }).viewMode;
+    return saved === "assigned" || saved === "consolidate" || saved === "basket" ? saved : "list";
+  });
+  const [assignedPurchases, setAssignedPurchases] = useState<PurchaseRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+
+  useEffect(() => {
+    saveListState("purchases", {
+      q,
+      status,
+      archived: showArchived ? "1" : "0",
+      viewMode,
+    });
+  }, [q, status, showArchived, viewMode]);
+
+  useScrollRestoration("purchases", !loading);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q), 350);
@@ -89,26 +119,46 @@ export default function PurchasesListPage() {
       setUser(md.user);
       role = md.user?.role;
     }
+    const isPrivilegedPurchaseViewer =
+      role !== undefined &&
+      ["ADMIN", "SITE_SUPERVISOR", "WAREHOUSE_SUPERVISOR", "PROCUREMENT", "FINANCE"].includes(role);
+    if (role !== undefined && !isPrivilegedPurchaseViewer && viewMode !== "assigned") {
+      setViewMode("assigned");
+    }
     const canSeeQueue =
       role !== undefined &&
       ["WAREHOUSE_SUPERVISOR", "SITE_SUPERVISOR", "ADMIN"].includes(role);
 
-    const [purRes, basketRes, queueRes] = await Promise.all([
-      fetch(`/api/purchases?${params.toString()}`),
-      fetch("/api/purchases?status=OPEN_ALL"),
+    const assignedParams = new URLSearchParams(params);
+    assignedParams.set("scope", "assigned");
+
+    const [purRes, assignedRes, basketRes, queueRes] = await Promise.all([
+      isPrivilegedPurchaseViewer
+        ? fetch(`/api/purchases?${params.toString()}`)
+        : Promise.resolve(null),
+      fetch(`/api/purchases?${assignedParams.toString()}`),
+      isPrivilegedPurchaseViewer
+        ? fetch("/api/purchases?status=OPEN_ALL")
+        : Promise.resolve(null),
       canSeeQueue ? fetch("/api/purchases/consolidate") : Promise.resolve(null),
     ]);
 
-    if (basketRes.ok) {
+    if (assignedRes.ok) {
+      const ad = await assignedRes.json();
+      setAssignedPurchases(ad.purchases || []);
+    }
+    if (basketRes && basketRes.ok) {
       const bd = await basketRes.json();
       setBasketPurchases(bd.purchases || []);
     }
-    if (purRes.ok) {
+    if (purRes && purRes.ok) {
       const data = await purRes.json();
       const rows: PurchaseRow[] = data.purchases || [];
       setPurchases(rows);
       const validIds = new Set(rows.map((p) => p.id));
       setSelectedPurchaseIds((prev) => prev.filter((id) => validIds.has(id)));
+    } else if (!isPrivilegedPurchaseViewer) {
+      setPurchases([]);
     }
     if (queueRes && queueRes.ok) {
       const qd = await queueRes.json();
@@ -284,17 +334,41 @@ export default function PurchasesListPage() {
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="inline-flex flex-wrap bg-slate-100 p-1 rounded-xl gap-1">
-              <button
-                onClick={() => setViewMode("list")}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
-                  viewMode === "list"
-                    ? "bg-purple-700 text-white shadow"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <ShoppingCart className="w-3.5 h-3.5" />
-                برگه‌های خرید ({toPersianDigits(purchases.length)})
-              </button>
+              {user &&
+                ["ADMIN", "SITE_SUPERVISOR", "WAREHOUSE_SUPERVISOR", "PROCUREMENT", "FINANCE"].includes(
+                  user.role
+                ) && (
+                  <button
+                    onClick={() => setViewMode("list")}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                      viewMode === "list"
+                        ? "bg-purple-700 text-white shadow"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <ShoppingCart className="w-3.5 h-3.5" />
+                    برگه‌های خرید ({toPersianDigits(purchases.length)})
+                  </button>
+                )}
+
+              {(assignedPurchases.length > 0 ||
+                viewMode === "assigned" ||
+                (user &&
+                  !["ADMIN", "SITE_SUPERVISOR", "WAREHOUSE_SUPERVISOR", "PROCUREMENT", "FINANCE"].includes(
+                    user.role
+                  ))) && (
+                <button
+                  onClick={() => setViewMode("assigned")}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                    viewMode === "assigned"
+                      ? "bg-indigo-600 text-white shadow"
+                      : "text-indigo-700 hover:text-indigo-900"
+                  }`}
+                >
+                  <ShoppingCart className="w-3.5 h-3.5" />
+                  خریدهای ارجاع‌شده به من ({toPersianDigits(assignedPurchases.length)})
+                </button>
+              )}
 
               {isWarehouseOrAdmin && (
                 <button
@@ -338,7 +412,7 @@ export default function PurchasesListPage() {
             )}
           </div>
 
-          {viewMode === "list" && (
+          {(viewMode === "list" || viewMode === "assigned") && (
             <div className="flex flex-col sm:flex-row gap-2">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
@@ -380,6 +454,44 @@ export default function PurchasesListPage() {
             {[1, 2, 3].map((i) => (
               <div key={i} className="h-24 rounded-2xl bg-slate-200" />
             ))}
+          </div>
+        ) : viewMode === "assigned" ? (
+          <div className="space-y-3">
+            <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-3.5 text-xs text-indigo-950 font-semibold">
+              برگه‌های خریدی که به‌صورت موردی برای اقدام خرید، ثبت قیمت و آپلود فاکتور به شما ارجاع داده شده‌اند:
+            </div>
+            {assignedPurchases.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-400">
+                هیچ برگه خریدی به شما ارجاع داده نشده است.
+              </div>
+            ) : (
+              assignedPurchases.map((p) => (
+                <Link
+                  key={p.id}
+                  href={`/purchases/${p.id}`}
+                  className="block rounded-2xl border border-indigo-200 bg-white hover:border-indigo-400 p-4 shadow-sm transition"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <ShoppingCart className="w-4 h-4 text-indigo-700" />
+                      <span className="font-bold text-base text-indigo-950">
+                        {toPersianDigits(p.purchaseNumber)}
+                      </span>
+                      <PurchaseStatusBadge status={p.status} />
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">
+                        ارجاع‌شده به من
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {formatJalaliPersian(p.jalaliDate)} • {p.department.name}
+                    </div>
+                  </div>
+                  <div className="text-xs text-slate-600 mt-2 truncate">
+                    اقلام: {p.items.map((it) => `${it.description} (${formatNumberFa(it.requiredQty)} ${it.unit})`).join("، ")}
+                  </div>
+                </Link>
+              ))
+            )}
           </div>
         ) : viewMode === "consolidate" ? (
           <div className="bg-white rounded-2xl border border-sky-200 shadow-sm p-5 space-y-4">
@@ -603,6 +715,11 @@ export default function PurchasesListPage() {
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">
                         {p.isConsolidated ? "تجمیعی" : "تفکیکی"}
                       </span>
+                      {p.customBuyerEnabled && p.assignedBuyer && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">
+                          ارجاعی: {p.assignedBuyer.fullName}
+                        </span>
+                      )}
                       {pendingWarehouseCount > 0 && (
                         <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
                           {toPersianDigits(pendingWarehouseCount)} نوبت منتظر رسید انبار

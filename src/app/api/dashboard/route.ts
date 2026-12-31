@@ -46,6 +46,7 @@ export async function GET() {
   const purWhere: Record<string, unknown> = { isArchived: false };
   if (user.role === "PROCUREMENT") {
     purWhere.status = { notIn: ["PENDING_SITE_APPROVAL", "REJECTED"] };
+    purWhere.OR = [{ customBuyerEnabled: false }, { assignedBuyerId: user.id }];
   } else if (user.role === "FINANCE") {
     purWhere.OR = [
       { status: { in: ["PARTIALLY_DELIVERED", "DELIVERED_TO_WAREHOUSE", "COMPLETED"] } },
@@ -118,6 +119,7 @@ export async function GET() {
     actionRequiredNoInvoice,
     actionRequiredDailyWages,
     securityExitCounts,
+    assignedToMePurchasesRaw,
     otherUnitSupportRequests,
     otherWarehouseRequests,
     otherConsolidationQueue,
@@ -279,6 +281,16 @@ export async function GET() {
           prisma.exitPermit.count(),
         ])
       : Promise.resolve(null),
+    prisma.purchaseRequest.findMany({
+      where: {
+        isArchived: false,
+        customBuyerEnabled: true,
+        assignedBuyerId: user.id,
+        status: { notIn: ["COMPLETED", "REJECTED"] },
+      },
+      include: purchaseInclude,
+      orderBy: { createdAt: "desc" },
+    }),
     isExecutive
       ? prisma.materialRequest.findMany({
           where: {
@@ -470,6 +482,7 @@ export async function GET() {
     actionRequiredNoInvoice: myNoInvoice,
     actionRequiredDailyWages: myDailyWages,
     otherRoles,
+    assignedToMePurchases: assignedToMePurchasesRaw.map(formatPurchase),
     recentRequests,
     recentPurchases,
   });

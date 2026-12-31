@@ -9,10 +9,26 @@ export async function GET() {
     return NextResponse.json({ error: "احراز هویت نشده" }, { status: 401 });
   }
 
-  const [settings, unreadCount] = await Promise.all([
-    prisma.systemSetting.findUnique({ where: { id: "default" } }),
-    prisma.notification.count({ where: { userId: user.id, isRead: false } }),
-  ]);
+  const [settings, unreadCount, assignedPurchasesCount, assignedPurchasesTotal] =
+    await Promise.all([
+      prisma.systemSetting.findUnique({ where: { id: "default" } }),
+      prisma.notification.count({ where: { userId: user.id, isRead: false } }),
+      prisma.purchaseRequest.count({
+        where: {
+          isArchived: false,
+          customBuyerEnabled: true,
+          assignedBuyerId: user.id,
+          status: { notIn: ["COMPLETED", "REJECTED"] },
+        },
+      }),
+      prisma.purchaseRequest.count({
+        where: {
+          isArchived: false,
+          customBuyerEnabled: true,
+          assignedBuyerId: user.id,
+        },
+      }),
+    ]);
 
   return NextResponse.json({
     user: {
@@ -29,6 +45,8 @@ export async function GET() {
       canRequestAdvance: user.canRequestAdvance,
       canRequestNoInvoice: user.canRequestNoInvoice,
       canRequestDailyWage: user.canRequestDailyWage,
+      assignedPurchasesCount,
+      hasAssignedPurchases: assignedPurchasesTotal > 0,
     },
     settings: settings
       ? {

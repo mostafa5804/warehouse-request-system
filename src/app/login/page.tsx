@@ -119,15 +119,15 @@ export default function LoginPage() {
             <div className="mt-6 flex items-center gap-3.5">
               <img
                 src="/images/company-logo.svg"
-                alt="شرکت نمونه"
+                alt="شرکت نمونه صنعتی"
                 className="w-16 h-16 bg-white rounded-2xl p-1.5 object-contain shadow-lg shrink-0"
               />
               <div>
                 <h1 className="text-lg font-extrabold tracking-tight text-white">
-                  شرکت نمونه
+                  شرکت نمونه صنعتی
                 </h1>
                 <p className="text-xs text-sky-300 mt-0.5 leading-relaxed">
-                  پروژه نمونه کارگاهی
+                  پروژه اجرایی نمونه
                 </p>
               </div>
             </div>

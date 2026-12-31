@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { AppShell, AuthUser } from "@/components/AppShell";
 import { PurchaseStatusBadge } from "@/components/StatusBadge";
+import { SmartBackButton } from "@/components/SmartBackButton";
+import { CustomBuyerPanel } from "@/components/CustomBuyerPanel";
 import {
   canSeeFinancials,
   FINANCE_STATUS_COLORS,
@@ -79,6 +81,14 @@ interface PurchaseDetail {
   canModify?: boolean;
   canArchive?: boolean;
   canSiteReview?: boolean;
+  canActAsBuyer?: boolean;
+  canAssignBuyer?: boolean;
+  canSeeFinancials?: boolean;
+  customBuyerEnabled?: boolean;
+  assignedBuyerId?: string | null;
+  assignedBuyer?: { id: string; fullName: string; role?: string } | null;
+  assignedBuyerBy?: { id: string; fullName: string } | null;
+  assignedBuyerNote?: string | null;
   rejectionReason?: string | null;
   notes: string | null;
   department: { name: string };
@@ -431,7 +441,9 @@ export default function PurchaseDetailPage() {
     }
   }
 
-  const showFin = user ? canSeeFinancials(user.role) : false;
+  const showFin = Boolean(
+    purchase?.canSeeFinancials || (user && canSeeFinancials(user.role))
+  );
   const hasRemainingToBuy =
     purchase && purchase.items.some((i) => i.requiredQty - i.purchasedQty > 0.0001);
   const canBuy =
@@ -439,7 +451,7 @@ export default function PurchaseDetailPage() {
     purchase &&
     !["PENDING_SITE_APPROVAL", "REJECTED"].includes(purchase.status) &&
     hasRemainingToBuy &&
-    ["PROCUREMENT", "ADMIN", "SITE_SUPERVISOR"].includes(user.role);
+    Boolean(purchase.canActAsBuyer);
 
   return (
     <AppShell
@@ -457,6 +469,10 @@ export default function PurchaseDetailPage() {
         </div>
       ) : (
         <div className="space-y-5">
+          <div className="flex items-center justify-between gap-2">
+            <SmartBackButton fallbackHref="/purchases" label="بازگشت" variant="pill" />
+          </div>
+
           {error && (
             <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
               {error}
@@ -569,6 +585,18 @@ export default function PurchaseDetailPage() {
               )}
             </div>
           </div>
+
+          {/* Custom Buyer Delegation Panel */}
+          <CustomBuyerPanel
+            entityType="purchase"
+            entityId={purchase.id}
+            canAssign={Boolean(purchase.canAssignBuyer)}
+            customBuyerEnabled={Boolean(purchase.customBuyerEnabled)}
+            assignedBuyer={purchase.assignedBuyer || null}
+            assignedBuyerBy={purchase.assignedBuyerBy || null}
+            assignedBuyerNote={purchase.assignedBuyerNote || null}
+            onUpdated={loadAll}
+          />
 
           {/* Site Supervisor Pre-Purchase Approval Panel */}
           {purchase.canSiteReview && (
@@ -946,8 +974,7 @@ export default function PurchaseDetailPage() {
                       </div>
                     )}
                     {b.financeStatus === "REJECTED" &&
-                      user &&
-                      ["PROCUREMENT", "ADMIN", "SITE_SUPERVISOR"].includes(user.role) && (
+                      purchase.canActAsBuyer && (
                         <div className="pt-2">
                           <button
                             type="button"

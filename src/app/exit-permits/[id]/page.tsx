@@ -12,6 +12,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AppShell, AuthUser } from "@/components/AppShell";
+import { SmartBackButton } from "@/components/SmartBackButton";
 import {
   EXIT_PERMIT_STATUS_COLORS,
   EXIT_PERMIT_STATUS_LABELS,
@@ -147,13 +148,7 @@ export default function ExitPermitDetailPage({
     <AppShell title="جزئیات برگ خروج کالا از کارگاه">
       <div className="max-w-4xl mx-auto space-y-5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <Link
-            href="/exit-permits"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-sky-700"
-          >
-            <ArrowRight className="w-4 h-4" />
-            بازگشت به لیست برگ‌های خروج
-          </Link>
+          <SmartBackButton fallbackHref="/exit-permits" label="بازگشت" variant="pill" />
           {permit && (
             <Link
               href={`/exit-permits/${permit.id}/print`}

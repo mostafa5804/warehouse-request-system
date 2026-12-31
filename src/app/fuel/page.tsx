@@ -28,6 +28,7 @@ import {
   toEnglishDigits,
   toPersianDigits,
 } from "@/lib/jalali";
+import { loadSavedListState, saveListState, useScrollRestoration } from "@/lib/useListState";
 
 function isJalaliLeapYear(y: number): boolean {
   return [1, 5, 9, 13, 17, 22, 26, 30].includes(y % 33);
@@ -117,17 +118,40 @@ interface KardexResponse {
 
 export default function FuelPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [tab, setTab] = useState<"requests" | "kardex">("requests");
+  const [tab, setTab] = useState<"requests" | "kardex">(() =>
+    loadSavedListState("fuel", { tab: "requests", status: "ALL", recipient: "ALL", q: "" }).tab === "kardex"
+      ? "kardex"
+      : "requests"
+  );
   const [recipients, setRecipients] = useState<FuelRecipient[]>([]);
   const [itemTypes, setItemTypes] = useState<FuelItemType[]>([]);
 
   // List filters
   const [requests, setRequests] = useState<FuelRequestRow[]>([]);
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [recipientFilter, setRecipientFilter] = useState("ALL");
-  const [searchQ, setSearchQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState(
+    () => loadSavedListState("fuel", { tab: "requests", status: "ALL", recipient: "ALL", q: "" }).status
+  );
+  const [recipientFilter, setRecipientFilter] = useState(
+    () => loadSavedListState("fuel", { tab: "requests", status: "ALL", recipient: "ALL", q: "" }).recipient
+  );
+  const [searchQ, setSearchQ] = useState(
+    () => loadSavedListState("fuel", { tab: "requests", status: "ALL", recipient: "ALL", q: "" }).q
+  );
+  const [debouncedQ, setDebouncedQ] = useState(
+    () => loadSavedListState("fuel", { tab: "requests", status: "ALL", recipient: "ALL", q: "" }).q
+  );
   const [loadingList, setLoadingList] = useState(true);
+
+  useEffect(() => {
+    saveListState("fuel", {
+      tab,
+      status: statusFilter,
+      recipient: recipientFilter,
+      q: searchQ,
+    });
+  }, [tab, statusFilter, recipientFilter, searchQ]);
+
+  useScrollRestoration("fuel", !loadingList);
   const [listError, setListError] = useState("");
   const [kardexError, setKardexError] = useState("");
   const [initError, setInitError] = useState("");

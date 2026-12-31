@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState, use } from "react";
 import Link from "next/link";
-import { ArrowRight, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
+import { SmartBackButton } from "@/components/SmartBackButton";
 import { formatJalaliPersian, formatNumberFa, toPersianDigits } from "@/lib/jalali";
 import { formatShebaDisplay } from "@/lib/iran-validator";
 
@@ -50,7 +51,7 @@ export default function AdvancePrintPage({
   const [advance, setAdvance] = useState<AdvancePrintData | null>(null);
   const [error, setError] = useState("");
   const [logoUrl, setLogoUrl] = useState("/images/company-logo.svg");
-  const [companyName, setCompanyName] = useState("شرکت نمونه");
+  const [companyName, setCompanyName] = useState("شرکت نمونه صنعتی");
 
   useEffect(() => {
     Promise.all([
@@ -95,16 +96,14 @@ export default function AdvancePrintPage({
 
   return (
     <div dir="rtl" className="min-h-screen bg-white p-3 sm:p-5 print:p-0 text-slate-900">
-      <style>{`@media print { @page { size: A5 portrait; margin: 4mm; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
+      <style>{`@media print { @page { size: A5 portrait; margin: 8mm; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
       <div className="max-w-xl mx-auto space-y-2">
         <div className="no-print flex items-center justify-between print:hidden">
-          <Link
-            href="/finance"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-sky-700"
-          >
-            <ArrowRight className="w-4 h-4" />
-            بازگشت
-          </Link>
+          <SmartBackButton
+            fallbackHref="/finance?tab=advances"
+            label="بازگشت"
+            variant="inline"
+          />
           <button
             onClick={() => window.print()}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
@@ -114,9 +113,9 @@ export default function AdvancePrintPage({
           </button>
         </div>
 
-        <div className="print-sheet print:h-[199mm]">
-          {/* Double rounded outer border matching PDF FM12 (sized cleanly for 1-page A5 portrait) */}
-          <div className="border-2 border-slate-900 rounded-2xl p-1 print:h-full">
+        <div className="print-sheet print:w-[132mm] print:max-w-full print:h-[192mm] print:overflow-hidden box-border">
+          {/* Double rounded outer border matching PDF FM12 (sized cleanly for 1-page A5 portrait with 8mm safe margin) */}
+          <div className="border-2 border-slate-900 rounded-2xl p-1 print:h-full box-border">
             <div className="border border-slate-900 rounded-xl overflow-hidden print:h-full flex flex-col justify-between">
               {isRejected && (
                 <div className="border-b-2 border-red-700 bg-red-50 text-red-700 text-center font-black text-sm py-1">

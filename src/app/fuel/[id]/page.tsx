@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { AppShell, AuthUser } from "@/components/AppShell";
 import { SignaturePad } from "@/components/SignaturePad";
+import { SmartBackButton } from "@/components/SmartBackButton";
 import {
   FUEL_STATUS_COLORS,
   FUEL_STATUS_LABELS,
@@ -397,13 +398,7 @@ export default function FuelDetailPage({
     <AppShell title="جزئیات حواله سوخت و روان‌کارها">
       <div className="max-w-4xl mx-auto space-y-5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <Link
-            href="/fuel"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-sky-700"
-          >
-            <ArrowRight className="w-4 h-4" />
-            بازگشت به لیست سوخت و کاردکس
-          </Link>
+          <SmartBackButton fallbackHref="/fuel" label="بازگشت" variant="pill" />
           {reqData && (
             <div className="flex items-center gap-2 flex-wrap">
               {canEdit && (

@@ -24,6 +24,8 @@ import {
 import { AppShell, AuthUser } from "@/components/AppShell";
 import { PurchaseStatusBadge, RequestStatusBadge } from "@/components/StatusBadge";
 import { SignaturePad } from "@/components/SignaturePad";
+import { SmartBackButton } from "@/components/SmartBackButton";
+import { CustomBuyerPanel } from "@/components/CustomBuyerPanel";
 import { WorkflowStepper } from "@/components/WorkflowStepper";
 import { ROLE_LABELS } from "@/lib/constants";
 import { formatJalaliPersian, formatNumberFa, toPersianDigits } from "@/lib/jalali";
@@ -117,6 +119,12 @@ interface RequestDetail {
   isArchived?: boolean;
   canModify?: boolean;
   canArchive?: boolean;
+  canAssignBuyer?: boolean;
+  customBuyerEnabled?: boolean;
+  assignedBuyerId?: string | null;
+  assignedBuyer?: { id: string; fullName: string; role?: string } | null;
+  assignedBuyerBy?: { id: string; fullName: string } | null;
+  assignedBuyerNote?: string | null;
   department: { id: string; name: string };
   requester: { id: string; fullName: string; phone: string | null };
   items: RequestItem[];
@@ -760,6 +768,10 @@ export default function RequestDetailPage() {
         </div>
       ) : (
         <div className="space-y-5">
+          <div className="flex items-center justify-between gap-2">
+            <SmartBackButton fallbackHref="/requests" label="بازگشت" variant="pill" />
+          </div>
+
           {error && (
             <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
               {error}
@@ -1026,6 +1038,18 @@ export default function RequestDetailPage() {
               </div>
             )}
           </div>
+
+          {/* Custom Buyer Delegation Panel */}
+          <CustomBuyerPanel
+            entityType="request"
+            entityId={request.id}
+            canAssign={Boolean(request.canAssignBuyer)}
+            customBuyerEnabled={Boolean(request.customBuyerEnabled)}
+            assignedBuyer={request.assignedBuyer || null}
+            assignedBuyerBy={request.assignedBuyerBy || null}
+            assignedBuyerNote={request.assignedBuyerNote || null}
+            onUpdated={loadAll}
+          />
 
           {/* Pending Delivery Confirmations for Requester */}
           {user &&

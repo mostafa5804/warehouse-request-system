@@ -13,6 +13,10 @@ import {
   createLinkedPurchaseForAdvance,
   syncLinkedPurchaseForAdvance,
 } from "@/lib/finance-purchase";
+import {
+  jalaliDateToYearMonth,
+  syncAdvanceToKarkard,
+} from "@/lib/karkard-sync";
 
 const PRIVILEGED_ROLES = ["ADMIN", "SITE_SUPERVISOR", "FINANCE"];
 
@@ -93,7 +97,14 @@ export async function PATCH(
         : existing.nationalCode
         ? normalizeNationalCode(existing.nationalCode)
         : "";
-    if (!rawNatCode || !validateNationalCode(rawNatCode)) {
+    if (rawNatCode) {
+      if (!validateNationalCode(rawNatCode)) {
+        return NextResponse.json(
+          { error: "کد ملی واردشده نامعتبر است (باید ۱۰ رقم معتبر باشد)" },
+          { status: 400 }
+        );
+      }
+    } else if (!isManager) {
       return NextResponse.json(
         { error: "کد ملی متقاضی الزامی است و باید ۱۰ رقم معتبر باشد" },
         { status: 400 }
@@ -102,12 +113,18 @@ export async function PATCH(
 
     const rawSheba =
       body.shebaNumber !== undefined
-        ? String(body.shebaNumber || "")
-        : existing.shebaNumber || "";
-    const shebaCheck = validateSheba(rawSheba);
-    if (!shebaCheck.valid) {
+        ? String(body.shebaNumber || "").trim()
+        : (existing.shebaNumber || "").trim();
+    const shebaCheck = rawSheba ? validateSheba(rawSheba) : { valid: true, normalized: null, bankName: null, error: undefined };
+    if (rawSheba && !shebaCheck.valid) {
       return NextResponse.json(
         { error: shebaCheck.error || "شماره شبا نامعتبر است" },
+        { status: 400 }
+      );
+    }
+    if (!rawSheba && !isManager) {
+      return NextResponse.json(
+        { error: "شماره شبا الزامی است" },
         { status: 400 }
       );
     }
@@ -123,13 +140,21 @@ export async function PATCH(
               ? body.addressedTo.trim()
               : existing.addressedTo,
           applicantName: nextApplicantName,
+          workerCode:
+            body.workerCode !== undefined
+              ? String(body.workerCode || "").trim() || null
+              : existing.workerCode,
+          workerName:
+            body.workerName !== undefined
+              ? String(body.workerName || "").trim() || null
+              : existing.workerName,
           applicantUnit:
             typeof body.applicantUnit === "string" && body.applicantUnit.trim()
               ? body.applicantUnit.trim()
               : existing.applicantUnit,
-          nationalCode: rawNatCode,
-          shebaNumber: shebaCheck.normalized,
-          bankName: shebaCheck.bankName,
+          nationalCode: rawNatCode || null,
+          shebaNumber: shebaCheck.normalized || null,
+          bankName: shebaCheck.bankName || existing.bankName || null,
           reason:
             typeof body.reason === "string" && body.reason.trim()
               ? body.reason.trim()
@@ -208,7 +233,41 @@ export async function PATCH(
       return adv;
     });
 
-    return NextResponse.json({ advance: updated });
+    // If advance is already PAID and now has a Karkard workerCode, idempotently sync to karkard-site
+    let finalEdited = updated;
+    if (updated.status === "PAID" && updated.workerCode) {
+      const paidAmount =
+        updated.receivedAmount ?? updated.approvedAmount ?? updated.requestedAmount;
+      const jalaliYearMonth =
+        updated.targetPayrollMonth || jalaliDateToYearMonth(updated.jalaliDate);
+      const syncRes = await syncAdvanceToKarkard({
+        externalRef: updated.formNumber,
+        workerCode: updated.workerCode,
+        amount: paidAmount,
+        jalaliYearMonth,
+        paidAt: today,
+        note: updated.reason,
+        action: "upsert",
+      });
+      const syncedRow = await prisma.advanceRequest.update({
+        where: { id },
+        data: syncRes.ok
+          ? {
+              syncStatus: "SYNCED",
+              syncError: null,
+              syncedAt: new Date(),
+              targetPayrollMonth: syncRes.targetMonth || jalaliYearMonth,
+            }
+          : {
+              syncStatus: "FAILED",
+              syncError: syncRes.error || "خطا در همگام‌سازی خودکار با سامانه کارکرد",
+              targetPayrollMonth: jalaliYearMonth,
+            },
+      });
+      finalEdited = syncedRow;
+    }
+
+    return NextResponse.json({ advance: finalEdited });
   }
 
   if (!PRIVILEGED_ROLES.includes(user.role)) {
@@ -403,16 +462,199 @@ export async function PATCH(
       return { ...paid, purchaseRequestId: linkedPurId };
     });
 
+    // Sync to karkard-site payroll deductions ONLY after payment is recorded
+    let finalAdvance = updated;
+    if (updated.workerCode) {
+      const paidAmount =
+        updated.receivedAmount ?? updated.approvedAmount ?? updated.requestedAmount;
+      const jalaliYearMonth = jalaliDateToYearMonth(today);
+      const syncRes = await syncAdvanceToKarkard({
+        externalRef: updated.formNumber,
+        workerCode: updated.workerCode,
+        amount: paidAmount,
+        jalaliYearMonth,
+        paidAt: today,
+        note: updated.reason,
+        action: "upsert",
+      });
+
+      const syncedRow = await prisma.advanceRequest.update({
+        where: { id },
+        data: syncRes.ok
+          ? {
+              syncStatus: "SYNCED",
+              syncError: null,
+              syncedAt: new Date(),
+              targetPayrollMonth: syncRes.targetMonth || jalaliYearMonth,
+            }
+          : {
+              syncStatus: "FAILED",
+              syncError: syncRes.error || "خطا در ارسال به سامانه کارکرد",
+              targetPayrollMonth: jalaliYearMonth,
+            },
+      });
+      finalAdvance = {
+        ...updated,
+        syncStatus: syncedRow.syncStatus,
+        syncError: syncedRow.syncError,
+        syncedAt: syncedRow.syncedAt,
+        targetPayrollMonth: syncedRow.targetPayrollMonth,
+      };
+
+      await prisma.auditLog.create({
+        data: {
+          entityType: "ADVANCE_REQUEST",
+          entityId: existing.formNumber,
+          userId: user.id,
+          action: syncRes.ok ? "KARKARD_SYNC_OK" : "KARKARD_SYNC_FAIL",
+          details: syncRes.ok
+            ? `همگام‌سازی خودکار مساعده ${existing.formNumber} به کسورات سامانه کارکرد (${updated.workerCode} — ماه ${syncRes.targetMonth || jalaliYearMonth}${
+                syncRes.deferredToNextMonth ? " — انتقال به ماه باز بعدی" : ""
+              })`
+            : `خطا در ارسال مساعده ${existing.formNumber} به سامانه کارکرد: ${syncRes.error || "نامشخص"}`,
+          jalaliDateTime: toJalaliDateTime(),
+        },
+      });
+    }
+
     await sendNotifications({
       userIds: [existing.createdById],
       excludeUserId: user.id,
       title: `پرداخت فرم مساعده (${existing.formNumber})`,
       message: `فرم مساعده «${existing.applicantName}» به مبلغ ${(
-        updated.receivedAmount ??
-        updated.approvedAmount ??
-        updated.requestedAmount
+        finalAdvance.receivedAmount ??
+        finalAdvance.approvedAmount ??
+        finalAdvance.requestedAmount
       ).toLocaleString("en-US")} ریال توسط ${user.fullName} پرداخت شد.`,
       link: "/finance?tab=advances",
+    });
+
+    return NextResponse.json({ advance: finalAdvance });
+  }
+
+  if (action === "RESYNC") {
+    if (!["ADMIN", "SITE_SUPERVISOR", "FINANCE"].includes(user.role)) {
+      return NextResponse.json({ error: "عدم دسترسی" }, { status: 403 });
+    }
+    if (existing.status !== "PAID") {
+      return NextResponse.json(
+        { error: "ارسال به کارکرد فقط برای مساعده‌های پرداخت‌شده امکان‌پذیر است" },
+        { status: 400 }
+      );
+    }
+    if (!existing.workerCode) {
+      return NextResponse.json(
+        { error: "برای این فرم مساعده کد پرسنلی کارکرد انتخاب نشده است (ابتدا از ویرایش، پرسنل را انتخاب کنید)" },
+        { status: 400 }
+      );
+    }
+    const paidAmount =
+      existing.receivedAmount ?? existing.approvedAmount ?? existing.requestedAmount;
+    const jalaliYearMonth =
+      existing.targetPayrollMonth || jalaliDateToYearMonth(existing.jalaliDate);
+
+    const syncRes = await syncAdvanceToKarkard({
+      externalRef: existing.formNumber,
+      workerCode: existing.workerCode,
+      amount: paidAmount,
+      jalaliYearMonth,
+      paidAt: today,
+      note: existing.reason,
+      action: "upsert",
+    });
+
+    const updated = await prisma.advanceRequest.update({
+      where: { id },
+      data: syncRes.ok
+        ? {
+            syncStatus: "SYNCED",
+            syncError: null,
+            syncedAt: new Date(),
+            targetPayrollMonth: syncRes.targetMonth || jalaliYearMonth,
+          }
+        : {
+            syncStatus: "FAILED",
+            syncError: syncRes.error || "خطا در ارسال مجدد به کارکرد",
+          },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        entityType: "ADVANCE_REQUEST",
+        entityId: existing.formNumber,
+        userId: user.id,
+        action: syncRes.ok ? "KARKARD_RESYNC_OK" : "KARKARD_RESYNC_FAIL",
+        details: syncRes.ok
+          ? `ارسال مجدد موفق مساعده ${existing.formNumber} به کارکرد (${existing.workerCode} — ماه ${syncRes.targetMonth || jalaliYearMonth}) توسط ${user.fullName}`
+          : `خطا در ارسال مجدد مساعده ${existing.formNumber} به کارکرد: ${syncRes.error || "نامشخص"}`,
+        jalaliDateTime: toJalaliDateTime(),
+      },
+    });
+
+    if (!syncRes.ok) {
+      return NextResponse.json(
+        { error: syncRes.error || "خطا در ارسال به کارکرد", advance: updated },
+        { status: 502 }
+      );
+    }
+    return NextResponse.json({
+      advance: updated,
+      deferredToNextMonth: Boolean(syncRes.deferredToNextMonth),
+    });
+  }
+
+  if (action === "VOID_PAYMENT") {
+    if (!["ADMIN", "SITE_SUPERVISOR", "FINANCE"].includes(user.role)) {
+      return NextResponse.json({ error: "عدم دسترسی" }, { status: 403 });
+    }
+    if (existing.status !== "PAID") {
+      return NextResponse.json(
+        { error: "فقط مساعده‌های پرداخت‌شده قابل ابطال واریز هستند" },
+        { status: 400 }
+      );
+    }
+
+    let syncVoidNote = "";
+    if (existing.workerCode) {
+      const jalaliYearMonth =
+        existing.targetPayrollMonth || jalaliDateToYearMonth(existing.jalaliDate);
+      const voidRes = await syncAdvanceToKarkard({
+        externalRef: existing.formNumber,
+        workerCode: existing.workerCode,
+        amount: 0,
+        jalaliYearMonth,
+        paidAt: today,
+        note: "ابطال واریز مساعده",
+        action: "void",
+      });
+      if (!voidRes.ok) {
+        return NextResponse.json(
+          { error: voidRes.error || "خطا در ابطال ردیف کسورات در سامانه کارکرد" },
+          { status: 502 }
+        );
+      }
+      syncVoidNote = ` و ابطال ردیف کسورات در سامانه کارکرد (${voidRes.targetMonth || jalaliYearMonth})`;
+    }
+
+    const updated = await prisma.advanceRequest.update({
+      where: { id },
+      data: {
+        status: "APPROVED",
+        syncStatus: existing.workerCode ? "VOIDED" : existing.syncStatus,
+        syncError: null,
+        syncedAt: existing.workerCode ? new Date() : existing.syncedAt,
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        entityType: "ADVANCE_REQUEST",
+        entityId: existing.formNumber,
+        userId: user.id,
+        action: "VOID_PAYMENT",
+        details: `ابطال واریز فرم مساعده ${existing.formNumber} توسط ${user.fullName}${syncVoidNote}`,
+        jalaliDateTime: toJalaliDateTime(),
+      },
     });
 
     return NextResponse.json({ advance: updated });
@@ -433,6 +675,20 @@ export async function DELETE(
   const existing = await prisma.advanceRequest.findUnique({ where: { id } });
   if (!existing) {
     return NextResponse.json({ error: "فرم مساعده یافت نشد" }, { status: 404 });
+  }
+
+  // If already synced to Karkard, void it before deleting
+  if (existing.workerCode && (existing.status === "PAID" || existing.syncStatus === "SYNCED")) {
+    const jalaliYearMonth =
+      existing.targetPayrollMonth || jalaliDateToYearMonth(existing.jalaliDate);
+    await syncAdvanceToKarkard({
+      externalRef: existing.formNumber,
+      workerCode: existing.workerCode,
+      amount: 0,
+      jalaliYearMonth,
+      note: "حذف فرم مساعده",
+      action: "void",
+    }).catch(() => {});
   }
 
   await prisma.$transaction(async (tx) => {

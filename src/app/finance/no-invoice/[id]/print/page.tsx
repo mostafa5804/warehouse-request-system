@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState, use } from "react";
 import Link from "next/link";
-import { ArrowRight, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
+import { SmartBackButton } from "@/components/SmartBackButton";
 import { formatJalaliPersian, formatNumberFa, toPersianDigits } from "@/lib/jalali";
 
 interface NoInvoicePrintData {
@@ -50,7 +51,7 @@ export default function NoInvoicePrintPage({
   const [form, setForm] = useState<NoInvoicePrintData | null>(null);
   const [error, setError] = useState("");
   const [logoUrl, setLogoUrl] = useState("/images/company-logo.svg");
-  const [companyName, setCompanyName] = useState("شرکت نمونه");
+  const [companyName, setCompanyName] = useState("شرکت نمونه صنعتی");
 
   useEffect(() => {
     Promise.all([
@@ -97,16 +98,14 @@ export default function NoInvoicePrintPage({
 
   return (
     <div dir="rtl" className="min-h-screen bg-white p-4 sm:p-6 print:p-0 text-slate-900">
-      <style>{`@media print { @page { size: A5 landscape; margin: 4mm; } thead { display: table-header-group; } tr, .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
+      <style>{`@media print { @page { size: A5 landscape; margin: 8mm; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } thead { display: table-header-group; } tr, .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
       <div className="max-w-5xl mx-auto space-y-3">
         <div className="no-print flex items-center justify-between print:hidden">
-          <Link
-            href="/finance"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-sky-700"
-          >
-            <ArrowRight className="w-4 h-4" />
-            بازگشت
-          </Link>
+          <SmartBackButton
+            fallbackHref="/finance?tab=no-invoice"
+            label="بازگشت"
+            variant="inline"
+          />
           <button
             onClick={() => window.print()}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
@@ -116,9 +115,9 @@ export default function NoInvoicePrintPage({
           </button>
         </div>
 
-        <div className="print-sheet print:h-[139mm] print:overflow-hidden">
-          {/* Double rounded outer frame matching PDF FM15 — tuned for 1-page A5 landscape */}
-          <div className="border-2 border-slate-900 rounded-2xl p-1 print:h-full">
+        <div className="print-sheet print:w-[194mm] print:max-w-full print:h-[130mm] print:overflow-hidden box-border">
+          {/* Double rounded outer frame matching PDF FM15 — tuned for 1-page A5 landscape with 8mm safe margin */}
+          <div className="border-2 border-slate-900 rounded-2xl p-1 print:h-full box-border">
             <div className="border border-slate-900 rounded-xl overflow-hidden print:h-full flex flex-col justify-between">
               {isRejected && (
                 <div className="border-b-2 border-red-700 bg-red-50 text-red-700 text-center font-black text-sm py-1">
@@ -204,7 +203,7 @@ export default function NoInvoicePrintPage({
                     </thead>
                     <tbody>
                       {rows.map((it, idx) => (
-                        <tr key={idx} className="border-b border-slate-800 h-7 print:h-[6.8mm]">
+                        <tr key={idx} className="border-b border-slate-800 h-7 print:h-[5.6mm]">
                           <td className="border-l border-slate-900 px-1.5 py-0.5 text-center font-bold">
                             {toPersianDigits(idx + 1)}
                           </td>
@@ -221,7 +220,7 @@ export default function NoInvoicePrintPage({
                         </tr>
                       ))}
                       {/* Total Row */}
-                      <tr className="bg-slate-50/70 h-8 print:h-[7.5mm] font-black">
+                      <tr className="bg-slate-50/70 h-8 print:h-[6.5mm] font-black">
                         <td colSpan={3} className="border-l border-slate-900 px-2 py-1 text-right">
                           جمع:
                         </td>

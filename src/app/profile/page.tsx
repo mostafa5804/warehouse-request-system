@@ -186,13 +186,13 @@ export default function ProfilePage() {
                     راهنمای سریع فعال‌سازی اعلان در پیام‌رسان «بله»
                   </div>
                   <a
-                    href="https://ble.ir/your_warehouse_bot"
+                    href="https://beta.bale.ai/chat?uid=0000000000"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-sm transition"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    باز کردن ربات در بله (@your_warehouse_bot)
+                    باز کردن ربات در بله (@your_bale_bot)
                   </a>
                 </div>
 
@@ -203,7 +203,7 @@ export default function ProfilePage() {
                       dir="ltr"
                       className="font-mono font-bold text-sky-900 bg-white px-1.5 py-0.5 rounded border border-sky-200"
                     >
-                      @your_warehouse_bot
+                      @your_bale_bot
                     </span>{" "}
                     را در بله جستجو کرده و دکمه <strong>شروع (Start)</strong> را بزنید.
                   </li>

@@ -22,6 +22,7 @@ import {
   REQUEST_STATUS_LABELS,
 } from "@/lib/constants";
 import { formatJalaliPersian, toPersianDigits } from "@/lib/jalali";
+import { loadSavedListState, saveListState, useScrollRestoration } from "@/lib/useListState";
 
 interface RequestRow {
   id: string;
@@ -44,19 +45,28 @@ export default function RequestsListPage() {
   const [warehouseFormCode, setWarehouseFormCode] = useState("FM 225-040");
   const [loading, setLoading] = useState(true);
   const [loadErr, setLoadErr] = useState("");
-  const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
+  const [q, setQ] = useState(() => loadSavedListState("requests", { q: "", status: "ALL", archived: "0" }).q);
+  const [debouncedQ, setDebouncedQ] = useState(() => loadSavedListState("requests", { q: "", status: "ALL", archived: "0" }).q);
   const [status, setStatus] = useState(() => {
     if (typeof window !== "undefined") {
-      return new URLSearchParams(window.location.search).get("status") || "ALL";
+      const urlStatus = new URLSearchParams(window.location.search).get("status");
+      if (urlStatus) return urlStatus;
     }
-    return "ALL";
+    return loadSavedListState("requests", { q: "", status: "ALL", archived: "0" }).status;
   });
-  const [showArchived, setShowArchived] = useState(false);
+  const [showArchived, setShowArchived] = useState(
+    () => loadSavedListState("requests", { q: "", status: "ALL", archived: "0" }).archived === "1"
+  );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchMsg, setBatchMsg] = useState("");
   const [batchErr, setBatchErr] = useState("");
+
+  useEffect(() => {
+    saveListState("requests", { q, status, archived: showArchived ? "1" : "0" });
+  }, [q, status, showArchived]);
+
+  useScrollRestoration("requests", !loading);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQ(q), 300);

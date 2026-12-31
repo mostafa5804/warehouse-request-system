@@ -8,6 +8,7 @@ import {
   recalculateMaterialRequestStatus,
   sanitizePurchaseForRole,
 } from "@/lib/workflow";
+import { sendNotifications } from "@/lib/notifications";
 
 function canModifyMaterialRequest(
   user: { id: string; role: string; departmentId: string | null },
@@ -48,6 +49,8 @@ export async function GET(
     include: {
       department: true,
       requester: { select: { id: true, fullName: true, username: true, phone: true } },
+      assignedBuyer: { select: { id: true, fullName: true, role: true } },
+      assignedBuyerBy: { select: { id: true, fullName: true } },
       items: {
         orderBy: { rowNumber: "asc" },
         include: {
@@ -132,9 +135,13 @@ export async function GET(
     ...request,
     canModify: canModifyMaterialRequest(user, request),
     canArchive: isSuperEditor(user.role),
+    canAssignBuyer: ["ADMIN", "SITE_SUPERVISOR", "WAREHOUSE_SUPERVISOR"].includes(
+      user.role
+    ),
     purchaseRequest: sanitizePurchaseForRole(
       request.purchaseRequest as unknown as Record<string, unknown> | null,
-      user.role
+      user.role,
+      user.id
     ),
     exitPermits,
   };
@@ -184,6 +191,122 @@ export async function PATCH(
   }
 
   const body = await req.json();
+
+  // Custom Buyer Assignment (ADMIN, SITE_SUPERVISOR, WAREHOUSE_SUPERVISOR)
+  if (body.action === "ASSIGN_BUYER") {
+    if (
+      !["ADMIN", "SITE_SUPERVISOR", "WAREHOUSE_SUPERVISOR"].includes(user.role)
+    ) {
+      return NextResponse.json(
+        { error: "فقط مدیر سیستم، سرپرست کارگاه و سرپرست انبار مجاز به ارجاع خرید هستند" },
+        { status: 403 }
+      );
+    }
+
+    const enabled = Boolean(body.customBuyerEnabled);
+    const targetUserId =
+      enabled && typeof body.assignedBuyerId === "string"
+        ? body.assignedBuyerId.trim()
+        : null;
+    const note =
+      typeof body.assignedBuyerNote === "string"
+        ? body.assignedBuyerNote.trim().slice(0, 500) || null
+        : null;
+
+    let targetUser: { id: string; fullName: string } | null = null;
+    if (enabled) {
+      if (!targetUserId) {
+        return NextResponse.json(
+          { error: "لطفاً شخص مقصد جهت ارجاع خرید را انتخاب کنید" },
+          { status: 400 }
+        );
+      }
+      targetUser = await prisma.user.findFirst({
+        where: { id: targetUserId, isActive: true },
+        select: { id: true, fullName: true },
+      });
+      if (!targetUser) {
+        return NextResponse.json(
+          { error: "کاربر انتخاب‌شده یافت نشد یا غیرفعال است" },
+          { status: 400 }
+        );
+      }
+    }
+
+    const now = new Date();
+    const jalaliNow = toJalaliDateTime();
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const mr = await tx.materialRequest.update({
+        where: { id },
+        data: {
+          customBuyerEnabled: enabled,
+          assignedBuyerId: enabled ? targetUser!.id : null,
+          assignedBuyerById: user.id,
+          assignedBuyerAt: now,
+          assignedBuyerNote: enabled ? note : null,
+        },
+        include: {
+          assignedBuyer: { select: { id: true, fullName: true, role: true } },
+          assignedBuyerBy: { select: { id: true, fullName: true } },
+        },
+      });
+
+      const logDetails = enabled
+        ? `ارجاع موردی خرید درخواست ${existing.requestNumber} به «${targetUser!.fullName}» توسط ${user.fullName}${note ? ` — یادداشت: ${note}` : ""}`
+        : `لغو ارجاع موردی خرید درخواست ${existing.requestNumber} و بازگشت به مسئول خرید اصلی توسط ${user.fullName}`;
+
+      if (existing.purchaseRequestId) {
+        const linkedPr = await tx.purchaseRequest.update({
+          where: { id: existing.purchaseRequestId },
+          data: {
+            customBuyerEnabled: enabled,
+            assignedBuyerId: enabled ? targetUser!.id : null,
+            assignedBuyerById: user.id,
+            assignedBuyerAt: now,
+            assignedBuyerNote: enabled ? note : null,
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            entityType: "PURCHASE_REQUEST",
+            entityId: linkedPr.purchaseNumber,
+            materialRequestId: id,
+            userId: user.id,
+            action: enabled ? "ASSIGN_CUSTOM_BUYER" : "UNASSIGN_CUSTOM_BUYER",
+            details: logDetails,
+            jalaliDateTime: jalaliNow,
+          },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          entityType: "MATERIAL_REQUEST",
+          entityId: existing.requestNumber,
+          materialRequestId: id,
+          userId: user.id,
+          action: enabled ? "ASSIGN_CUSTOM_BUYER" : "UNASSIGN_CUSTOM_BUYER",
+          details: logDetails,
+          jalaliDateTime: jalaliNow,
+        },
+      });
+
+      return mr;
+    });
+
+    if (enabled && targetUser && existing.purchaseRequestId) {
+      await sendNotifications({
+        userIds: [targetUser.id],
+        excludeUserId: user.id,
+        title: `ارجاع خرید درخواست ${existing.requestNumber} به شما`,
+        message: `${user.fullName} خرید مربوط به درخواست ${existing.requestNumber} را به شما ارجاع داد.${note ? ` یادداشت: ${note}` : ""}`,
+        link: `/purchases/${existing.purchaseRequestId}`,
+      });
+    }
+
+    return NextResponse.json({ request: updated });
+  }
 
   // Archive / Unarchive (only Admin & Site Supervisor)
   if (typeof body.isArchived === "boolean") {

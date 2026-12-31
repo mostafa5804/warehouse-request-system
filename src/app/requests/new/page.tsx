@@ -4,6 +4,7 @@ import React, { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, Plus, Send, Trash2, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { SmartBackButton, useSmartBack } from "@/components/SmartBackButton";
 import { COMMON_UNITS } from "@/lib/constants";
 import { toPersianDigits } from "@/lib/jalali";
 import { compressImageFile } from "@/lib/image-compress";
@@ -41,6 +42,7 @@ const PRIORITIES = [
 
 export default function NewRequestPage() {
   const router = useRouter();
+  const smartBack = useSmartBack("/requests");
   const uidSeq = useRef(1);
   const nextUid = () => {
     uidSeq.current += 1;
@@ -158,6 +160,9 @@ export default function NewRequestPage() {
   return (
     <AppShell title="ثبت درخواست کالا از انبار (FM 225-040)">
       <form onSubmit={handleSubmit} className="space-y-5 max-w-4xl mx-auto">
+        <div className="flex items-center justify-between gap-2">
+          <SmartBackButton fallbackHref="/requests" label="بازگشت" variant="pill" />
+        </div>
         {error && (
           <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
             {error}
@@ -362,7 +367,7 @@ export default function NewRequestPage() {
         <div className="flex items-center justify-end gap-3">
           <button
             type="button"
-            onClick={() => router.back()}
+            onClick={smartBack}
             className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-100 cursor-pointer"
           >
             انصراف

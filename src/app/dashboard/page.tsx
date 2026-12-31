@@ -85,6 +85,15 @@ interface DashboardData {
     batches?: Array<{ id: string; financeStatus: string }>;
     _count: { items: number };
   }>;
+  assignedToMePurchases?: Array<{
+    id: string;
+    purchaseNumber: string;
+    jalaliDate: string;
+    status: string;
+    department: { name: string };
+    materialRequest: { requestNumber: string };
+    _count: { items: number };
+  }>;
   pendingDeliveriesToConfirm: Array<{
     id: string;
     deliveryNumber: string;
@@ -1124,6 +1133,47 @@ export default function DashboardPage() {
                     </div>
                     <span className="text-xs font-bold text-amber-700 flex items-center gap-1">
                       تایید رسید <ArrowLeft className="w-3.5 h-3.5" />
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Custom-Assigned Purchases Delegated To Current User */}
+          {data.assignedToMePurchases && data.assignedToMePurchases.length > 0 && (
+            <section className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 space-y-3 shadow-sm">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 text-indigo-950 font-extrabold text-sm">
+                  <ShoppingCart className="w-5 h-5 text-indigo-700" />
+                  خریدهای ارجاع‌شده به من ({toPersianDigits(data.assignedToMePurchases.length)})
+                </div>
+                <Link
+                  href="/purchases?scope=assigned"
+                  className="text-xs font-bold text-indigo-700 hover:underline flex items-center gap-1"
+                >
+                  مشاهده همه <ArrowLeft className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {data.assignedToMePurchases.map((p) => (
+                  <Link
+                    key={p.id}
+                    href={`/purchases/${p.id}`}
+                    className="bg-white p-3.5 rounded-xl border border-indigo-200 hover:border-indigo-400 hover:shadow transition flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <div className="font-bold text-sm text-indigo-950 flex items-center gap-2 flex-wrap">
+                        <span>{toPersianDigits(p.purchaseNumber)}</span>
+                        <PurchaseStatusBadge status={p.status} />
+                      </div>
+                      <div className="text-xs text-slate-500 mt-0.5">
+                        واحد: {p.department.name} • {toPersianDigits(p._count.items)} قلم •{" "}
+                        {formatJalaliPersian(p.jalaliDate)}
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-indigo-700 flex items-center gap-1 shrink-0">
+                      اقدام خرید <ArrowLeft className="w-3.5 h-3.5" />
                     </span>
                   </Link>
                 ))}

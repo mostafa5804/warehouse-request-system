@@ -67,12 +67,16 @@ model User {
   dailyWagesCreated       DailyWageForm[]     @relation("DailyWageCreator")
   dailyWagesApproved      DailyWageForm[]     @relation("DailyWageApprover")
   dailyWagesPaid          DailyWageForm[]     @relation("DailyWagePayer")
+  assignedMaterialRequests   MaterialRequest[] @relation("MaterialAssignedBuyer")
+  assignedMaterialRequestsBy MaterialRequest[] @relation("MaterialAssignedBuyerBy")
+  assignedPurchaseRequests   PurchaseRequest[] @relation("PurchaseAssignedBuyer")
+  assignedPurchaseRequestsBy PurchaseRequest[] @relation("PurchaseAssignedBuyerBy")
 }
 
 model SystemSetting {
   id                      String   @id @default("default")
-  companyName             String   @default("شرکت نمونه")
-  projectName             String   @default("پروژه نمونه کارگاهی")
+  companyName             String   @default("شرکت نمونه صنعتی")
+  projectName             String   @default("پروژه اجرایی نمونه")
   warehouseFormCode       String   @default("FM 225-040")
   purchaseFormCode        String   @default("FM 225-041")
   logoUrl                 String   @default("/images/company-logo.svg")
@@ -116,6 +120,13 @@ model MaterialRequest {
   rejectionReason   String?
   purchaseRequestId String?
   purchaseRequest   PurchaseRequest?      @relation("LinkedMaterialRequests", fields: [purchaseRequestId], references: [id], onDelete: SetNull)
+  customBuyerEnabled Boolean              @default(false)
+  assignedBuyerId   String?
+  assignedBuyer     User?                 @relation("MaterialAssignedBuyer", fields: [assignedBuyerId], references: [id], onDelete: SetNull)
+  assignedBuyerById String?
+  assignedBuyerBy   User?                 @relation("MaterialAssignedBuyerBy", fields: [assignedBuyerById], references: [id], onDelete: SetNull)
+  assignedBuyerAt   DateTime?
+  assignedBuyerNote String?
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
   items             MaterialRequestItem[]
@@ -127,6 +138,7 @@ model MaterialRequest {
   @@index([departmentId])
   @@index([requesterId])
   @@index([isArchived, createdAt])
+  @@index([assignedBuyerId])
 }
 
 model MaterialRequestItem {
@@ -168,6 +180,13 @@ model PurchaseRequest {
   status                String                @default("PENDING_SITE_APPROVAL") // PENDING_SITE_APPROVAL | REJECTED | OPEN | IN_PROGRESS | PARTIALLY_DELIVERED | DELIVERED_TO_WAREHOUSE | COMPLETED
   rejectionReason       String?
   notes                 String?
+  customBuyerEnabled    Boolean               @default(false)
+  assignedBuyerId       String?
+  assignedBuyer         User?                 @relation("PurchaseAssignedBuyer", fields: [assignedBuyerId], references: [id], onDelete: SetNull)
+  assignedBuyerById     String?
+  assignedBuyerBy       User?                 @relation("PurchaseAssignedBuyerBy", fields: [assignedBuyerById], references: [id], onDelete: SetNull)
+  assignedBuyerAt       DateTime?
+  assignedBuyerNote     String?
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
   materialRequests      MaterialRequest[]     @relation("LinkedMaterialRequests")
@@ -178,6 +197,7 @@ model PurchaseRequest {
   @@index([status, createdAt])
   @@index([departmentId])
   @@index([isArchived, createdAt])
+  @@index([assignedBuyerId])
 }
 
 model PurchaseRequestItem {
@@ -513,6 +533,12 @@ model AdvanceRequest {
   status                    String    @default("PENDING_SUPERVISOR") // PENDING_SUPERVISOR | APPROVED | PAID | REJECTED
   notes                     String?
   purchaseRequestId         String?
+  workerCode                String?
+  workerName                String?
+  syncStatus                String? // PENDING | SYNCED | FAILED | VOIDED
+  syncError                 String?
+  syncedAt                  DateTime?
+  targetPayrollMonth        String?
   createdById               String
   createdBy                 User      @relation("AdvanceCreator", fields: [createdById], references: [id])
   createdAt                 DateTime  @default(now())

@@ -46,6 +46,8 @@ export interface AuthUser {
   canRequestAdvance?: boolean;
   canRequestNoInvoice?: boolean;
   canRequestDailyWage?: boolean;
+  assignedPurchasesCount?: number;
+  hasAssignedPurchases?: boolean;
 }
 
 export interface PublicSettings {
@@ -284,6 +286,16 @@ export function AppShell({
       ),
     },
     {
+      href: "/purchases?scope=assigned",
+      label:
+        user.assignedPurchasesCount && user.assignedPurchasesCount > 0
+          ? `خریدهای ارجاع‌شده به من (${toPersianDigits(user.assignedPurchasesCount)})`
+          : "خریدهای ارجاع‌شده به من",
+      shortLabel: "ارجاعی من",
+      icon: ShoppingCart,
+      show: Boolean(user.hasAssignedPurchases),
+    },
+    {
       href: "/finance",
       label: "امور مالی و فرم‌ها",
       shortLabel: "فرم‌ها/مالی",
@@ -362,10 +374,10 @@ export function AppShell({
           />
           <div className="min-w-0">
             <div className="font-extrabold text-sm text-white truncate">
-              {settings?.companyName || "شرکت نمونه"}
+              {settings?.companyName || "شرکت نمونه صنعتی"}
             </div>
             <div className="text-[11px] text-amber-300/90 leading-snug mt-0.5 line-clamp-2 font-medium">
-              {settings?.projectName || "پروژه پروژه نمونه کارگاهی"}
+              {settings?.projectName || "پروژه خط انتقال نهم کارگاه مرکزی"}
             </div>
           </div>
         </div>
@@ -634,7 +646,7 @@ export function AppShell({
                 />
                 <div className="min-w-0">
                   <div className="font-bold text-xs truncate">
-                    {settings?.companyName || "شرکت نمونه"}
+                    {settings?.companyName || "شرکت نمونه صنعتی"}
                   </div>
                   <div className="text-[10px] text-amber-300 truncate">
                     {ROLE_LABELS[user.role] || user.role}

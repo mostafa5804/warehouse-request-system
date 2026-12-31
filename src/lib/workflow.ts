@@ -85,15 +85,60 @@ export async function recalculateMaterialRequestStatus(
 }
 
 /**
+ * Returns true if the purchase is explicitly delegated to a custom buyer and
+ * the given user is that assigned buyer.
+ */
+export function isAssignedCustomBuyer(
+  user: { id: string } | null | undefined,
+  purchase: { customBuyerEnabled?: boolean | null; assignedBuyerId?: string | null } | null | undefined
+): boolean {
+  if (!user || !purchase) return false;
+  return Boolean(
+    purchase.customBuyerEnabled &&
+      purchase.assignedBuyerId &&
+      purchase.assignedBuyerId === user.id
+  );
+}
+
+/**
+ * Returns true if the user is allowed to perform buyer actions (register purchase
+ * batches, upload invoices, update status, resubmit rejected batches) on this purchase.
+ * - ADMIN / SITE_SUPERVISOR: always allowed.
+ * - Custom-assigned purchase: ONLY assignedBuyerId is allowed (default PROCUREMENT is blocked!).
+ * - Default purchase: PROCUREMENT role is allowed.
+ */
+export function canUserActAsBuyer(
+  user: { id: string; role: string } | null | undefined,
+  purchase: { customBuyerEnabled?: boolean | null; assignedBuyerId?: string | null } | null | undefined
+): boolean {
+  if (!user || !purchase) return false;
+  if (user.role === "ADMIN" || user.role === "SITE_SUPERVISOR") return true;
+  if (purchase.customBuyerEnabled && purchase.assignedBuyerId) {
+    return purchase.assignedBuyerId === user.id;
+  }
+  return user.role === "PROCUREMENT";
+}
+
+/**
  * Strips financial fields (amounts, supplier names, invoice numbers & photos)
  * from purchase batches for roles that are not allowed to see financials.
+ * Exception: a user explicitly assigned as custom buyer on this purchase can
+ * see its financial details so they can complete the purchase & upload invoices.
  */
 export function sanitizePurchaseForRole<T extends Record<string, unknown>>(
   purchase: T | null | undefined,
-  role: string
+  role: string,
+  userId?: string
 ): T | null {
   if (!purchase) return null;
   if (canSeeFinancials(role)) return purchase;
+  if (
+    userId &&
+    Boolean(purchase.customBuyerEnabled) &&
+    purchase.assignedBuyerId === userId
+  ) {
+    return purchase;
+  }
 
   const clone = { ...purchase } as Record<string, unknown>;
   if (Array.isArray(clone.batches)) {

@@ -98,8 +98,8 @@ export function RequestPrintSheet({
   const isRejected = request.status === "REJECTED";
 
   return (
-    <div className="print-sheet relative max-w-[794px] mx-auto bg-white p-4 print:p-0 shadow-xl border-2 border-black text-black print:h-[139mm] print:overflow-hidden">
-      <div className="relative border-2 border-black print:h-full flex flex-col justify-between">
+    <div className="print-sheet relative max-w-[794px] mx-auto bg-white p-4 print:p-0 shadow-xl border-2 border-black text-black print:w-[194mm] print:max-w-full print:h-[130mm] print:overflow-hidden box-border">
+      <div className="relative border-2 border-black print:h-full flex flex-col justify-between box-border">
         {isRejected && (
           <div className="border-b-2 border-red-700 bg-red-50 text-red-700 text-center font-black text-base py-1 tracking-wide">
             رد شده / باطل
@@ -112,7 +112,7 @@ export function RequestPrintSheet({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={settings?.logoUrl || "/images/company-logo.svg"}
-              alt={settings?.companyName || "شرکت نمونه"}
+              alt={settings?.companyName || "شرکت نمونه صنعتی"}
               className="h-14 print:h-12 w-auto object-contain"
             />
             <QrCodeBox
@@ -126,7 +126,7 @@ export function RequestPrintSheet({
           <div className="col-span-5 border-l border-black p-2 flex flex-col items-center justify-center text-center">
             <h1 className="text-lg print:text-base font-extrabold tracking-tight">درخواست کالا از انبار</h1>
             <h2 className="text-sm print:text-xs font-bold mt-1">
-              {settings?.projectName || "پروژه نمونه کارگاهی"}
+              {settings?.projectName || "پروژه اجرایی نمونه"}
             </h2>
           </div>
 
@@ -199,7 +199,7 @@ export function RequestPrintSheet({
                   : "";
 
               return (
-                <tr key={idx} className="border-b border-black h-7 print:h-[6.4mm]">
+                <tr key={idx} className="border-b border-black h-7 print:h-[5.6mm]">
                   <td className="border-l border-black text-center font-semibold">
                     {toPersianDigits(idx + 1)}
                   </td>
@@ -247,7 +247,7 @@ export function RequestPrintSheet({
         )}
 
         {/* 4 Signature Boxes (always rendered, enlarged for A5 full-page balance) */}
-        <div className="sig-block grid grid-cols-4 divide-x divide-x-reverse divide-black min-h-[108px] print:min-h-[28mm]">
+        <div className="sig-block grid grid-cols-4 divide-x divide-x-reverse divide-black min-h-[104px] print:min-h-[25mm]">
           {signatureBoxes.map((box) => (
             <div key={box.label} className="p-2 flex flex-col justify-between text-[11px] print:text-[10px]">
               <div className="font-bold text-center">{box.label}</div>

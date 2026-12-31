@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowRight, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
+import { SmartBackButton } from "@/components/SmartBackButton";
 import {
   RequestPrintSheet,
   type RequestPrintDoc,
@@ -60,17 +61,15 @@ export default function PrintMaterialRequestPage() {
       dir="rtl"
       className="min-h-screen bg-slate-200 py-6 px-4 print:bg-white print:p-0"
     >
-      <style>{`@media print { @page { size: A5 landscape; margin: 4mm; } thead { display: table-header-group; } tr, .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
+      <style>{`@media print { @page { size: A5 landscape; margin: 8mm; } thead { display: table-header-group; } tr, .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
 
       {/* Print Controls (Hidden in Print) */}
       <div className="no-print max-w-[794px] mx-auto mb-4 flex items-center justify-between bg-white p-3 rounded-xl shadow border border-slate-200">
-        <Link
-          href={`/requests/${request.id}`}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-sky-700"
-        >
-          <ArrowRight className="w-4 h-4" />
-          بازگشت به صفحه درخواست
-        </Link>
+        <SmartBackButton
+          fallbackHref={`/requests/${request.id}`}
+          label="بازگشت"
+          variant="inline"
+        />
         <button
           onClick={() => window.print()}
           className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold shadow cursor-pointer"

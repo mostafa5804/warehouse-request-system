@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Copy,
   Edit3,
@@ -11,6 +12,8 @@ import {
   Landmark,
   Plus,
   Printer,
+  RefreshCw,
+  RotateCcw,
   Search,
   ShoppingCart,
   Trash2,
@@ -61,8 +64,26 @@ interface AdvanceRow {
   notes?: string | null;
   status: string;
   purchaseRequestId?: string | null;
+  workerCode?: string | null;
+  workerName?: string | null;
+  syncStatus?: string | null;
+  syncError?: string | null;
+  syncedAt?: string | null;
+  targetPayrollMonth?: string | null;
   createdById?: string;
   createdBy: { id?: string; fullName: string };
+}
+
+interface KarkardWorkerOption {
+  workerCode: string;
+  fullName: string;
+  unitName: string;
+  jobTitle: string;
+  nationalId?: string;
+  iban?: string;
+  bankName?: string;
+  accountNo?: string;
+  currentMonthAdvanceCount: number;
 }
 
 interface NoInvoiceRow {
@@ -114,9 +135,17 @@ export function AdvancesTab({
   // New form fields
   const [addressedTo, setAddressedTo] = useState("سرپرست کارگاه");
   const [applicantName, setApplicantName] = useState("");
+  const [workerCode, setWorkerCode] = useState<string>("");
+  const [workerName, setWorkerName] = useState<string>("");
+  const [selectedWorkerAdvanceCount, setSelectedWorkerAdvanceCount] = useState<number>(0);
+  const [workerSuggestions, setWorkerSuggestions] = useState<KarkardWorkerOption[]>([]);
+  const [showWorkerDrop, setShowWorkerDrop] = useState(false);
+  const [workerSearchLoading, setWorkerSearchLoading] = useState(false);
   const [applicantUnit, setApplicantUnit] = useState("");
   const [nationalCode, setNationalCode] = useState("");
   const [shebaNumber, setShebaNumber] = useState("");
+  const [karkardBankName, setKarkardBankName] = useState("");
+  const [karkardAccountNo, setKarkardAccountNo] = useState("");
   const [reason, setReason] = useState("");
   const [requestedAmount, setRequestedAmount] = useState("");
   const [installmentMonths, setInstallmentMonths] = useState("");
@@ -143,6 +172,10 @@ export function AdvancesTab({
   const [editRow, setEditRow] = useState<AdvanceRow | null>(null);
   const [eAddressedTo, setEAddressedTo] = useState("");
   const [eApplicantName, setEApplicantName] = useState("");
+  const [eWorkerCode, setEWorkerCode] = useState<string>("");
+  const [eWorkerName, setEWorkerName] = useState<string>("");
+  const [eWorkerSuggestions, setEWorkerSuggestions] = useState<KarkardWorkerOption[]>([]);
+  const [showEWorkerDrop, setShowEWorkerDrop] = useState(false);
   const [eApplicantUnit, setEApplicantUnit] = useState("");
   const [eNationalCode, setENationalCode] = useState("");
   const [eShebaNumber, setEShebaNumber] = useState("");
@@ -249,6 +282,47 @@ export function AdvancesTab({
     load();
   }, [load]);
 
+  // Live Autocomplete for Karkard workers (New Modal)
+  useEffect(() => {
+    if (!showNew || !showWorkerDrop) return;
+    const t = setTimeout(async () => {
+      setWorkerSearchLoading(true);
+      try {
+        const res = await fetch(
+          `/api/finance/advances/workers?q=${encodeURIComponent(applicantName.trim())}`
+        );
+        if (res.ok) {
+          const d = await res.json();
+          setWorkerSuggestions(Array.isArray(d.workers) ? d.workers : []);
+        }
+      } catch {
+        // ignore
+      } finally {
+        setWorkerSearchLoading(false);
+      }
+    }, 220);
+    return () => clearTimeout(t);
+  }, [applicantName, showNew, showWorkerDrop]);
+
+  // Live Autocomplete for Karkard workers (Edit Modal)
+  useEffect(() => {
+    if (!editRow || !showEWorkerDrop) return;
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/finance/advances/workers?q=${encodeURIComponent(eApplicantName.trim())}`
+        );
+        if (res.ok) {
+          const d = await res.json();
+          setEWorkerSuggestions(Array.isArray(d.workers) ? d.workers : []);
+        }
+      } catch {
+        // ignore
+      }
+    }, 220);
+    return () => clearTimeout(t);
+  }, [eApplicantName, editRow, showEWorkerDrop]);
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!newNationalCodeValid) {
@@ -269,6 +343,8 @@ export function AdvancesTab({
         body: JSON.stringify({
           addressedTo,
           applicantName,
+          workerCode: workerCode || null,
+          workerName: workerName || null,
           applicantUnit,
           nationalCode: newCleanNationalCode,
           shebaNumber: newShebaResult.normalized,
@@ -284,9 +360,14 @@ export function AdvancesTab({
       } else {
         setShowNew(false);
         setApplicantName("");
+        setWorkerCode("");
+        setWorkerName("");
+        setSelectedWorkerAdvanceCount(0);
         setApplicantUnit("");
         setNationalCode("");
         setShebaNumber("");
+        setKarkardBankName("");
+        setKarkardAccountNo("");
         setReason("");
         setRequestedAmount("");
         setInstallmentMonths("");
@@ -422,10 +503,68 @@ export function AdvancesTab({
     }
   }
 
+  async function handleResyncAdvance(a: AdvanceRow) {
+    setBusy(true);
+    setErr("");
+    setMsg("");
+    try {
+      const res = await fetch(`/api/finance/advances/${a.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "RESYNC" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(data.error || "خطا در ارسال مجدد به سامانه کارکرد");
+      } else {
+        setMsg(
+          `مساعده ${a.formNumber} با موفقیت به سامانه کارکرد همگام‌سازی شد${
+            data.deferredToNextMonth ? " (منتقل‌شده به ماه باز بعدی)" : ""
+          }.`
+        );
+      }
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleVoidPayment(a: AdvanceRow) {
+    if (
+      !window.confirm(
+        `آیا از ابطال واریز فرم مساعده ${a.formNumber} و حذف ردیف کسورات آن از سامانه کارکرد مطمئن هستید؟`
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setErr("");
+    setMsg("");
+    try {
+      const res = await fetch(`/api/finance/advances/${a.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "VOID_PAYMENT" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(data.error || "خطا در ابطال واریز");
+      } else {
+        setMsg(`واریز فرم مساعده ${a.formNumber} ابطال شد و ردیف کسورات در کارکرد حذف گردید.`);
+        await load();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openEditAdvance(a: AdvanceRow) {
     setEditRow(a);
     setEAddressedTo(a.addressedTo);
     setEApplicantName(a.applicantName);
+    setEWorkerCode(a.workerCode || "");
+    setEWorkerName(a.workerName || "");
+    setShowEWorkerDrop(false);
     setEApplicantUnit(a.applicantUnit);
     setENationalCode(a.nationalCode || "");
     setEShebaNumber(a.shebaNumber || "");
@@ -454,11 +593,19 @@ export function AdvancesTab({
   async function handleSaveEditAdvance(e: React.FormEvent) {
     e.preventDefault();
     if (!editRow) return;
-    if (!editNationalCodeValid) {
+    if (editCleanNationalCode.length > 0 && !editNationalCodeValid) {
+      setErr("کد ملی واردشده نامعتبر است (باید ۱۰ رقم معتبر باشد).");
+      return;
+    }
+    if (!isManager && !editNationalCodeValid) {
       setErr("کد ملی متقاضی الزامی است و باید ۱۰ رقم معتبر باشد.");
       return;
     }
-    if (!editShebaResult.valid) {
+    if (eShebaNumber.trim() && !editShebaResult.valid) {
+      setErr(editShebaResult.error || "شماره شبا نامعتبر است.");
+      return;
+    }
+    if (!isManager && !editShebaResult.valid) {
       setErr(editShebaResult.error || "شماره شبا نامعتبر است.");
       return;
     }
@@ -473,9 +620,11 @@ export function AdvancesTab({
           action: "EDIT",
           addressedTo: eAddressedTo,
           applicantName: eApplicantName,
+          workerCode: eWorkerCode || null,
+          workerName: eWorkerName || null,
           applicantUnit: eApplicantUnit,
-          nationalCode: editCleanNationalCode,
-          shebaNumber: editShebaResult.normalized,
+          nationalCode: editCleanNationalCode || "",
+          shebaNumber: eShebaNumber.trim() ? editShebaResult.normalized : "",
           reason: eReason,
           requestedAmount: Number(eRequestedAmount),
           installmentMonths: eInstallmentMonths !== "" ? Number(eInstallmentMonths) : null,
@@ -661,11 +810,60 @@ export function AdvancesTab({
                 </div>
                 <div className="text-slate-700 font-semibold">
                   متقاضی: <strong>{a.applicantName}</strong>
+                  {a.workerCode && (
+                    <span
+                      dir="ltr"
+                      className="inline-block mx-1 px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-mono font-bold"
+                    >
+                      {a.workerCode}
+                    </span>
+                  )}
                   {a.nationalCode
                     ? ` (کد ملی: ${toPersianDigits(a.nationalCode)})`
                     : ""}{" "}
                   • {a.applicantUnit} • بابت: {a.reason}
                 </div>
+                {(a.syncStatus || (a.workerCode && a.status === "PAID")) && (
+                  <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                    {a.syncStatus === "SYNCED" && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
+                        <CheckCircle2 className="w-3 h-3" />
+                        همگام‌شده با کارکرد ✓
+                        {a.targetPayrollMonth
+                          ? ` (ماه ${toPersianDigits(a.targetPayrollMonth)})`
+                          : ""}
+                        {a.syncedAt
+                          ? ` • ${new Intl.DateTimeFormat("fa-IR", {
+                              timeZone: "Asia/Tehran",
+                              year: "numeric",
+                              month: "2-digit",
+                              day: "2-digit",
+                            }).format(new Date(a.syncedAt))}`
+                          : ""}
+                      </span>
+                    )}
+                    {a.syncStatus === "FAILED" && (
+                      <span
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-700 text-[10px] font-bold"
+                        title={a.syncError || ""}
+                      >
+                        <AlertCircle className="w-3 h-3" />
+                        خطا در ارسال به کارکرد{a.syncError ? `: ${a.syncError}` : ""}
+                      </span>
+                    )}
+                    {a.syncStatus === "VOIDED" && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold">
+                        <RotateCcw className="w-3 h-3" />
+                        باطل‌شده در کسورات کارکرد
+                      </span>
+                    )}
+                    {a.syncStatus === "PENDING" && a.status !== "PAID" && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                        متصل به کارکرد — ارسال پس از ثبت واریز
+                      </span>
+                    )}
+                  </div>
+                )}
                 <div className="text-[11px] text-slate-500">
                   تاریخ: {formatJalaliPersian(a.jalaliDate)}
                   {a.approvedAmount !== null &&
@@ -752,6 +950,33 @@ export function AdvancesTab({
                       <Wallet className="w-3.5 h-3.5" />
                       ثبت پرداخت مالی
                     </button>
+                  )}
+                {a.status === "PAID" &&
+                  ["ADMIN", "SITE_SUPERVISOR", "FINANCE"].includes(userRole) && (
+                    <>
+                      {a.workerCode && a.syncStatus !== "SYNCED" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleResyncAdvance(a)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold cursor-pointer"
+                          title="ارسال مجدد به کسورات سامانه کارکرد"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          ارسال مجدد
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleVoidPayment(a)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold cursor-pointer"
+                        title="ابطال واریز و حذف ردیف کسورات در کارکرد"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        ابطال واریز
+                      </button>
+                    </>
                   )}
                 {a.purchaseRequestId && canViewPurchaseLink && (
                   <Link
@@ -847,17 +1072,79 @@ export function AdvancesTab({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300"
                 />
               </div>
-              <div>
+              <div className="relative">
                 <label className="block font-bold text-slate-700 mb-1">
-                  نام و نام خانوادگی متقاضی *
+                  نام و نام خانوادگی متقاضی (جستجو از کارکرد) *
                 </label>
                 <input
                   type="text"
                   required
                   value={applicantName}
-                  onChange={(e) => setApplicantName(e.target.value)}
+                  onFocus={() => setShowWorkerDrop(true)}
+                  onBlur={() => setTimeout(() => setShowWorkerDrop(false), 180)}
+                  onChange={(e) => {
+                    setApplicantName(e.target.value);
+                    setWorkerCode("");
+                    setWorkerName("");
+                    setSelectedWorkerAdvanceCount(0);
+                    setShowWorkerDrop(true);
+                  }}
+                  placeholder="نام یا کد پرسنلی را تایپ کنید..."
                   className="w-full px-3 py-2 rounded-xl border border-slate-300"
                 />
+                {workerCode && (
+                  <div className="mt-1 text-[10px] font-bold text-indigo-700 flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3" />
+                    متصل به پرسنل کارکرد: <span dir="ltr" className="font-mono">{workerCode}</span>
+                  </div>
+                )}
+                {showWorkerDrop && (workerSearchLoading || workerSuggestions.length > 0) && (
+                  <div className="absolute z-30 left-0 right-0 mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl divide-y divide-slate-100">
+                    {workerSearchLoading && workerSuggestions.length === 0 ? (
+                      <div className="p-2.5 text-[11px] text-slate-400 text-center">
+                        در حال جستجو در سامانه کارکرد...
+                      </div>
+                    ) : (
+                      workerSuggestions.map((w) => (
+                        <button
+                          key={w.workerCode}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setApplicantName(w.fullName);
+                            setWorkerCode(w.workerCode);
+                            setWorkerName(w.fullName);
+                            if (w.unitName) setApplicantUnit(w.unitName);
+                            setNationalCode(w.nationalId || "");
+                            setShebaNumber(w.iban || "");
+                            setKarkardBankName(w.bankName || "");
+                            setKarkardAccountNo(w.accountNo || "");
+                            setSelectedWorkerAdvanceCount(w.currentMonthAdvanceCount || 0);
+                            setShowWorkerDrop(false);
+                          }}
+                          className="w-full text-right px-3 py-2 hover:bg-amber-50 flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <div>
+                            <div className="font-bold text-slate-900">{w.fullName}</div>
+                            <div className="text-[10px] text-slate-500">
+                              {w.unitName || "—"} {w.jobTitle ? `• ${w.jobTitle}` : ""}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {w.currentMonthAdvanceCount > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">
+                                {toPersianDigits(w.currentMonthAdvanceCount)} مساعده این ماه
+                              </span>
+                            )}
+                            <span dir="ltr" className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-bold">
+                              {w.workerCode}
+                            </span>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
@@ -939,6 +1226,45 @@ export function AdvancesTab({
                 />
               </div>
             </div>
+
+            {selectedWorkerAdvanceCount > 0 && (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-bold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>
+                  هشدار: برای این پرسنل در ماه جاری قبلاً {toPersianDigits(selectedWorkerAdvanceCount)} فقره مساعده در سامانه کارکرد ثبت شده است (ثبت همچنان مجاز است).
+                </span>
+              </div>
+            )}
+
+            {(karkardBankName || karkardAccountNo) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    نام بانک (تکمیل خودکار از کارکرد — قابل ویرایش)
+                  </label>
+                  <input
+                    type="text"
+                    value={karkardBankName}
+                    onChange={(e) => setKarkardBankName(e.target.value)}
+                    placeholder="نام بانک"
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    شماره حساب (اختیاری — قابل ویرایش)
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={karkardAccountNo}
+                    onChange={(e) => setKarkardAccountNo(e.target.value)}
+                    placeholder="شماره حساب"
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 text-left font-mono text-xs"
+                  />
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block font-bold text-slate-700 mb-1">
@@ -1281,15 +1607,58 @@ export function AdvancesTab({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300"
                 />
               </div>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">نام متقاضی *</label>
+              <div className="relative">
+                <label className="block font-bold text-slate-700 mb-1">
+                  نام متقاضی (جستجو از کارکرد) *
+                </label>
                 <input
                   type="text"
                   required
                   value={eApplicantName}
-                  onChange={(e) => setEApplicantName(e.target.value)}
+                  onFocus={() => setShowEWorkerDrop(true)}
+                  onBlur={() => setTimeout(() => setShowEWorkerDrop(false), 180)}
+                  onChange={(e) => {
+                    setEApplicantName(e.target.value);
+                    setEWorkerCode("");
+                    setEWorkerName("");
+                    setShowEWorkerDrop(true);
+                  }}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300"
                 />
+                {eWorkerCode && (
+                  <div className="mt-1 text-[10px] font-bold text-indigo-700">
+                    کد کارکرد: <span dir="ltr" className="font-mono">{eWorkerCode}</span>
+                  </div>
+                )}
+                {showEWorkerDrop && eWorkerSuggestions.length > 0 && (
+                  <div className="absolute z-30 left-0 right-0 mt-1 max-h-44 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl divide-y divide-slate-100">
+                    {eWorkerSuggestions.map((w) => (
+                      <button
+                        key={w.workerCode}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setEApplicantName(w.fullName);
+                          setEWorkerCode(w.workerCode);
+                          setEWorkerName(w.fullName);
+                          if (w.unitName) setEApplicantUnit(w.unitName);
+                          if (w.nationalId) setENationalCode(w.nationalId);
+                          if (w.iban) setEShebaNumber(w.iban);
+                          setShowEWorkerDrop(false);
+                        }}
+                        className="w-full text-right px-3 py-2 hover:bg-amber-50 flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <div>
+                          <div className="font-bold text-slate-900">{w.fullName}</div>
+                          <div className="text-[10px] text-slate-500">{w.unitName || "—"}</div>
+                        </div>
+                        <span dir="ltr" className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-bold">
+                          {w.workerCode}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">واحد *</label>
@@ -1341,10 +1710,12 @@ export function AdvancesTab({
                 />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-1">کد ملی متقاضی *</label>
+                <label className="block font-bold text-slate-700 mb-1">
+                  کد ملی متقاضی {!isManager ? "*" : "(اختیاری برای فرم‌های قدیمی)"}
+                </label>
                 <input
                   type="text"
-                  required
+                  required={!isManager}
                   dir="ltr"
                   maxLength={12}
                   value={eNationalCode}
@@ -1366,13 +1737,52 @@ export function AdvancesTab({
               </div>
             </div>
 
+            {selectedWorkerAdvanceCount > 0 && (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-bold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>
+                  هشدار: برای این پرسنل در ماه جاری قبلاً {toPersianDigits(selectedWorkerAdvanceCount)} فقره مساعده در سامانه کارکرد ثبت شده است (ثبت همچنان مجاز است).
+                </span>
+              </div>
+            )}
+
+            {(karkardBankName || karkardAccountNo) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    نام بانک (تکمیل خودکار از کارکرد — قابل ویرایش)
+                  </label>
+                  <input
+                    type="text"
+                    value={karkardBankName}
+                    onChange={(e) => setKarkardBankName(e.target.value)}
+                    placeholder="نام بانک"
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    شماره حساب (اختیاری — قابل ویرایش)
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={karkardAccountNo}
+                    onChange={(e) => setKarkardAccountNo(e.target.value)}
+                    placeholder="شماره حساب"
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 text-left font-mono text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
             <div>
               <label className="block font-bold text-slate-700 mb-1">
-                شماره شبا (۲۶ کاراکتر با IR یا ۲۴ رقم) *
+                شماره شبا (۲۶ کاراکتر با IR یا ۲۴ رقم) {!isManager ? "*" : "(اختیاری برای فرم‌های قدیمی)"}
               </label>
               <input
                 type="text"
-                required
+                required={!isManager}
                 dir="ltr"
                 value={eShebaNumber}
                 onChange={(e) => setEShebaNumber(e.target.value)}
@@ -1510,10 +1920,15 @@ export function AdvancesTab({
               </button>
               <button
                 type="submit"
-                disabled={busy || !editShebaResult.valid || !editNationalCodeValid}
+                disabled={
+                  busy ||
+                  (!isManager && (!editShebaResult.valid || !editNationalCodeValid)) ||
+                  (eShebaNumber.trim().length > 0 && !editShebaResult.valid) ||
+                  (editCleanNationalCode.length > 0 && !editNationalCodeValid)
+                }
                 className="px-5 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold cursor-pointer"
               >
-                ذخیره تغییرات
+                {busy ? "در حال ذخیره..." : "ذخیره تغییرات"}
               </button>
             </div>
           </form>
@@ -1558,12 +1973,12 @@ export function NoInvoiceTab({
   } | null>(null);
 
   const [officeOrSiteName, setOfficeOrSiteName] = useState(
-    projectName || "کارگاه پروژه نمونه"
+    projectName || "کارگاه خط انتقال نهم کارگاه مرکزی"
   );
   useEffect(() => {
     if (projectName) {
       setOfficeOrSiteName((prev) =>
-        !prev || prev === "کارگاه پروژه نمونه" ? projectName : prev
+        !prev || prev === "کارگاه خط انتقال نهم کارگاه مرکزی" ? projectName : prev
       );
     }
   }, [projectName]);

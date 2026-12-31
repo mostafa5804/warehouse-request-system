@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState, use } from "react";
 import Link from "next/link";
-import { ArrowRight, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
+import { SmartBackButton } from "@/components/SmartBackButton";
 import { formatNumberFa, toPersianDigits } from "@/lib/jalali";
 
 interface ExitPermitPrintData {
@@ -46,7 +47,7 @@ export default function ExitPermitPrintPage({
   const [permit, setPermit] = useState<ExitPermitPrintData | null>(null);
   const [error, setError] = useState("");
   const [logoUrl, setLogoUrl] = useState("/images/company-logo.svg");
-  const [companyName, setCompanyName] = useState("شرکت نمونه");
+  const [companyName, setCompanyName] = useState("شرکت نمونه صنعتی");
   const [projectName, setProjectName] = useState("");
 
   useEffect(() => {
@@ -107,16 +108,14 @@ export default function ExitPermitPrintPage({
 
   return (
     <div dir="rtl" className="min-h-screen bg-white p-4 sm:p-6 print:p-0 text-slate-900">
-      <style>{`@media print { @page { size: A5 landscape; margin: 4mm; } thead { display: table-header-group; } tr, .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
+      <style>{`@media print { @page { size: A5 landscape; margin: 8mm; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } thead { display: table-header-group; } tr, .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
       <div className="max-w-[794px] mx-auto space-y-2.5">
         <div className="no-print flex items-center justify-between print:hidden">
-          <Link
-            href={`/exit-permits/${permit.id}`}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-sky-700"
-          >
-            <ArrowRight className="w-4 h-4" />
-            بازگشت
-          </Link>
+          <SmartBackButton
+            fallbackHref={`/exit-permits/${permit.id}`}
+            label="بازگشت"
+            variant="inline"
+          />
           <button
             onClick={() => window.print()}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
@@ -126,9 +125,9 @@ export default function ExitPermitPrintPage({
           </button>
         </div>
 
-        {/* Official Form Frame matching PDF — tuned for 1-page A5 landscape */}
-        <div className="print-sheet print:h-[139mm] print:overflow-hidden flex flex-col justify-between">
-          <div className="border-2 border-slate-900 flex-1 flex flex-col justify-between">
+        {/* Official Form Frame matching PDF — tuned for 1-page A5 landscape with 8mm safe margin */}
+        <div className="print-sheet print:w-[194mm] print:max-w-full print:h-[130mm] print:overflow-hidden flex flex-col justify-between box-border">
+          <div className="border-2 border-slate-900 flex-1 flex flex-col justify-between box-border">
           {!isApproved && (
             <div
               className={`border-b-2 py-1 px-3 text-center font-black text-xs ${
@@ -226,7 +225,7 @@ export default function ExitPermitPrintPage({
 
           {/* Row 4: 4 Signature Boxes */}
           <div className="sig-block grid grid-cols-4 text-center text-[11px] print:text-[10px]">
-            <div className="border-l-2 border-slate-900 p-2 min-h-24 print:min-h-[26mm] flex flex-col justify-between">
+            <div className="border-l-2 border-slate-900 p-1.5 min-h-24 print:min-h-[23mm] flex flex-col justify-between">
               <div className="font-extrabold">تحویل دهنده:</div>
               {permit.issuedBy.signatureDataUrl && (
                 // eslint-disable-next-line @next/next/no-img-element

@@ -16,7 +16,7 @@ function getSecretKey(): Uint8Array {
         "JWT_SECRET environment variable must be set in production."
       );
     }
-    secret = "change-me-dev-only-jwt-secret";
+    secret = "warehouse-dev-only-secret-change-me";
   }
   cachedSecretKey = new TextEncoder().encode(secret);
   return cachedSecretKey;

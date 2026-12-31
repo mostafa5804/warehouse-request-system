@@ -23,6 +23,7 @@ import {
   formatNumberFa,
   toPersianDigits,
 } from "@/lib/jalali";
+import { loadSavedListState, saveListState, useScrollRestoration } from "@/lib/useListState";
 
 interface FinanceBatch {
   id: string;
@@ -67,15 +68,53 @@ export default function FinancePage() {
   const [projectName, setProjectName] = useState("");
   const [activeTab, setActiveTab] = useState<
     "invoices" | "advances" | "no-invoice" | "daily-wages"
-  >("invoices");
+  >(() => {
+    const saved = loadSavedListState("finance", {
+      tab: "invoices",
+      q: "",
+      invoiceFilter: "PENDING_REVIEW",
+    }).tab;
+    return saved === "advances" || saved === "no-invoice" || saved === "daily-wages"
+      ? saved
+      : "invoices";
+  });
   const [openNewModal, setOpenNewModal] = useState(false);
   const [purchases, setPurchases] = useState<FinancePurchase[]>([]);
   const [loading, setLoading] = useState(true);
-  const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
+  const [q, setQ] = useState(
+    () =>
+      loadSavedListState("finance", {
+        tab: "invoices",
+        q: "",
+        invoiceFilter: "PENDING_REVIEW",
+      }).q
+  );
+  const [debouncedQ, setDebouncedQ] = useState(
+    () =>
+      loadSavedListState("finance", {
+        tab: "invoices",
+        q: "",
+        invoiceFilter: "PENDING_REVIEW",
+      }).q
+  );
   const [invoiceFilter, setInvoiceFilter] = useState<
     "PENDING_REVIEW" | "APPROVED" | "REJECTED" | "ALL"
-  >("PENDING_REVIEW");
+  >(() => {
+    const saved = loadSavedListState("finance", {
+      tab: "invoices",
+      q: "",
+      invoiceFilter: "PENDING_REVIEW",
+    }).invoiceFilter;
+    return saved === "APPROVED" || saved === "REJECTED" || saved === "ALL"
+      ? saved
+      : "PENDING_REVIEW";
+  });
+
+  useEffect(() => {
+    saveListState("finance", { tab: activeTab, q, invoiceFilter });
+  }, [activeTab, q, invoiceFilter]);
+
+  useScrollRestoration("finance", !loading);
   const [selectedBatchIds, setSelectedBatchIds] = useState<Set<string>>(new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [msg, setMsg] = useState("");

@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Printer } from "lucide-react";
+import { AlertTriangle, Printer } from "lucide-react";
+import { SmartBackButton } from "@/components/SmartBackButton";
 import { toPersianDigits } from "@/lib/jalali";
 import {
   RequestPrintSheet,
@@ -104,16 +105,10 @@ export default function BatchPrintRequestsPage() {
 
   return (
     <div dir="rtl" className="min-h-screen bg-slate-200 py-6 px-4 print:bg-white print:p-0">
-      <style>{`@media print { @page { size: A5 landscape; margin: 4mm; } .batch-page { page-break-after: always; break-after: page; } .batch-page:last-child { page-break-after: auto; break-after: auto; } thead { display: table-header-group; } tr, .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
+      <style>{`@media print { @page { size: A5 landscape; margin: 8mm; } .batch-page { page-break-after: always; break-after: page; } .batch-page:last-child { page-break-after: auto; break-after: auto; } thead { display: table-header-group; } tr, .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
 
       <div className="no-print max-w-[794px] mx-auto mb-4 flex items-center justify-between bg-white p-3 rounded-xl shadow border border-slate-200">
-        <Link
-          href="/requests"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-sky-700"
-        >
-          <ArrowRight className="w-4 h-4" />
-          بازگشت به لیست درخواست‌ها
-        </Link>
+        <SmartBackButton fallbackHref="/requests" label="بازگشت" variant="inline" />
         <button
           onClick={() => window.print()}
           className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold shadow cursor-pointer"

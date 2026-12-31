@@ -2,7 +2,8 @@
 
 import React, { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
+import { SmartBackButton } from "@/components/SmartBackButton";
 import {
   formatJalaliPersian,
   formatNumberFa,
@@ -54,7 +55,7 @@ export default function DailyWagePrintPage({
   const [form, setForm] = useState<DailyWagePrintData | null>(null);
   const [error, setError] = useState("");
   const [logoUrl, setLogoUrl] = useState("/images/company-logo.svg");
-  const [companyName, setCompanyName] = useState("شرکت نمونه");
+  const [companyName, setCompanyName] = useState("شرکت نمونه صنعتی");
 
   useEffect(() => {
     Promise.all([
@@ -105,17 +106,15 @@ export default function DailyWagePrintPage({
 
   return (
     <div dir="rtl" className="min-h-screen bg-white p-3 sm:p-5 print:p-0 text-slate-900">
-      <style>{`@media print { @page { size: A5 portrait; margin: 4mm; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #fff !important; } .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
+      <style>{`@media print { @page { size: A5 portrait; margin: 8mm; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #fff !important; } .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
 
       <div className="max-w-xl mx-auto space-y-2.5">
         <div className="no-print flex items-center justify-between print:hidden">
-          <Link
-            href="/finance?tab=daily-wages"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-sky-700"
-          >
-            <ArrowRight className="w-4 h-4" />
-            بازگشت به دستمزد روزمزد
-          </Link>
+          <SmartBackButton
+            fallbackHref="/finance?tab=daily-wages"
+            label="بازگشت"
+            variant="inline"
+          />
           <button
             type="button"
             onClick={() => window.print()}
@@ -126,9 +125,9 @@ export default function DailyWagePrintPage({
           </button>
         </div>
 
-        <div className="print-sheet bg-white text-slate-900 print:h-[200mm] print:overflow-hidden">
-          {/* Double rounded outer frame matching official FM16 — tuned for full 1-page A5 portrait */}
-          <div className="border-2 border-slate-900 rounded-2xl p-1 print:h-full">
+        <div className="print-sheet bg-white text-slate-900 print:w-[132mm] print:max-w-full print:h-[192mm] print:overflow-hidden box-border">
+          {/* Double rounded outer frame matching official FM16 — tuned for full 1-page A5 portrait with 8mm safe margin */}
+          <div className="border-2 border-slate-900 rounded-2xl p-1 print:h-full box-border">
             <div className="border border-slate-900 rounded-xl overflow-hidden relative print:h-full flex flex-col justify-between">
               {isRejected && (
                 <div className="border-b-2 border-red-700 bg-red-50 text-red-700 text-center font-black text-sm py-1">
@@ -311,15 +310,15 @@ export default function DailyWagePrintPage({
 
               {/* Footer Signatures */}
               <div className="sig-block grid grid-cols-2 divide-x divide-x-reverse divide-slate-900 text-xs">
-                <div className="p-3.5 min-h-32 print:min-h-[34mm] flex flex-col justify-between items-center text-center">
+                <div className="p-3 print:p-2 min-h-28 print:min-h-[28mm] flex flex-col justify-between items-center text-center">
                   <div className="font-extrabold text-xs">امضا کارگر:</div>
-                  <div className="h-12" />
+                  <div className="h-10" />
                   <div className="font-bold text-[11px] text-slate-700">
                     {form.workerFullName}
                   </div>
                 </div>
 
-                <div className="p-3.5 min-h-32 print:min-h-[34mm] flex flex-col justify-between items-center text-center relative">
+                <div className="p-3 print:p-2 min-h-28 print:min-h-[28mm] flex flex-col justify-between items-center text-center relative">
                   <div className="font-extrabold text-xs">تایید کننده:</div>
                   {isRejected ? (
                     <div className="my-1 px-3 py-1 rounded-xl border-2 border-red-700 text-red-700 font-black text-sm -rotate-6">

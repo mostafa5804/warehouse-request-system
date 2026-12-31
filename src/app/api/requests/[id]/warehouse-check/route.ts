@@ -185,6 +185,11 @@ export async function POST(
               requesterId: request.requesterId,
               createdById: user.id,
               status: "PENDING_SITE_APPROVAL",
+              customBuyerEnabled: request.customBuyerEnabled,
+              assignedBuyerId: request.assignedBuyerId,
+              assignedBuyerById: request.assignedBuyerById,
+              assignedBuyerAt: request.assignedBuyerAt,
+              assignedBuyerNote: request.assignedBuyerNote,
               notes: `درخواست خرید تفکیکی مطابق برگ درخواست انبار ${request.requestNumber}`,
               items: {
                 create: shortageItems.map((si) => ({
@@ -503,8 +508,13 @@ export async function PATCH(
         }
       }
 
-      let syncedPurchase: { id: string; purchaseNumber: string; status: string } | null =
-        null;
+      let syncedPurchase: {
+        id: string;
+        purchaseNumber: string;
+        status: string;
+        customBuyerEnabled: boolean;
+        assignedBuyerId: string | null;
+      } | null = null;
       let addedItemsCount = 0;
 
       if (shortageItems.length > 0 && !request.purchaseRequest) {
@@ -576,6 +586,11 @@ export async function PATCH(
             requesterId: request.requesterId,
             createdById: user.id,
             status: initialPurStatus,
+            customBuyerEnabled: request.customBuyerEnabled,
+            assignedBuyerId: request.assignedBuyerId,
+            assignedBuyerById: request.assignedBuyerById,
+            assignedBuyerAt: request.assignedBuyerAt,
+            assignedBuyerNote: request.assignedBuyerNote,
             notes: `برگه خرید صادره پس از ویرایش مرحله بررسی انبار (${request.requestNumber})`,
             items: {
               create: shortageItems.map((si, idx) => ({
@@ -609,6 +624,8 @@ export async function PATCH(
           id: created.id,
           purchaseNumber: created.purchaseNumber,
           status: created.status,
+          customBuyerEnabled: created.customBuyerEnabled,
+          assignedBuyerId: created.assignedBuyerId,
         };
         addedItemsCount = shortageItems.length;
       } else if (request.purchaseRequest) {
@@ -813,6 +830,8 @@ export async function PATCH(
               id: pur.id,
               purchaseNumber: pur.purchaseNumber,
               status: "COMPLETED",
+              customBuyerEnabled: pur.customBuyerEnabled,
+              assignedBuyerId: pur.assignedBuyerId,
             };
           }
         } else {
@@ -868,6 +887,8 @@ export async function PATCH(
             id: pur.id,
             purchaseNumber: pur.purchaseNumber,
             status: nextPurStatus,
+            customBuyerEnabled: pur.customBuyerEnabled,
+            assignedBuyerId: pur.assignedBuyerId,
           };
         }
       }
@@ -897,13 +918,26 @@ export async function PATCH(
 
     if (result.syncedPurchase) {
       if (["OPEN", "IN_PROGRESS"].includes(result.syncedPurchase.status)) {
-        await sendNotifications({
-          roles: ["PROCUREMENT"],
-          excludeUserId: user.id,
-          title: `بروزرسانی / صدور برگه خرید (${result.syncedPurchase.purchaseNumber})`,
-          message: `برگه خرید ${result.syncedPurchase.purchaseNumber} مربوط به درخواست ${request.requestNumber} توسط ${user.fullName} اصلاح/صادر شد و آماده اقدام خرید است.`,
-          link: `/purchases/${result.syncedPurchase.id}`,
-        });
+        if (
+          result.syncedPurchase.customBuyerEnabled &&
+          result.syncedPurchase.assignedBuyerId
+        ) {
+          await sendNotifications({
+            userIds: [result.syncedPurchase.assignedBuyerId],
+            excludeUserId: user.id,
+            title: `بروزرسانی / صدور برگه خرید ارجاع‌شده (${result.syncedPurchase.purchaseNumber})`,
+            message: `برگه خرید ${result.syncedPurchase.purchaseNumber} مربوط به درخواست ${request.requestNumber} توسط ${user.fullName} اصلاح/صادر شد و در بخش «خریدهای ارجاع‌شده به من» آماده اقدام است.`,
+            link: `/purchases/${result.syncedPurchase.id}`,
+          });
+        } else {
+          await sendNotifications({
+            roles: ["PROCUREMENT"],
+            excludeUserId: user.id,
+            title: `بروزرسانی / صدور برگه خرید (${result.syncedPurchase.purchaseNumber})`,
+            message: `برگه خرید ${result.syncedPurchase.purchaseNumber} مربوط به درخواست ${request.requestNumber} توسط ${user.fullName} اصلاح/صادر شد و آماده اقدام خرید است.`,
+            link: `/purchases/${result.syncedPurchase.id}`,
+          });
+        }
       } else if (result.syncedPurchase.status === "PENDING_SITE_APPROVAL") {
         await sendNotifications({
           roles: ["ADMIN", "SITE_SUPERVISOR"],

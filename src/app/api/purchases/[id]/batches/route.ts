@@ -8,6 +8,7 @@ import { toEnglishDigits, toJalaliDate, toJalaliDateTime } from "@/lib/jalali";
 import { generateVerificationCode, nextDocumentNumber } from "@/lib/sequence";
 import { saveUploadedImage } from "@/lib/uploads";
 import { sendNotifications } from "@/lib/notifications";
+import { canUserActAsBuyer } from "@/lib/workflow";
 
 const batchItemSchema = z.object({
   purchaseRequestItemId: z.string().min(1, "شناسه قلم خرید نامعتبر است"),
@@ -48,24 +49,35 @@ export async function POST(
     return NextResponse.json({ error: "احراز هویت نشده" }, { status: 401 });
   }
 
-  if (!["PROCUREMENT", "ADMIN", "SITE_SUPERVISOR"].includes(user.role)) {
-    return NextResponse.json(
-      { error: "فقط مسئول خرید (تنخواه گردان) مجاز به ثبت خرید است" },
-      { status: 403 }
-    );
-  }
-
   const { id } = await context.params;
   let invoiceImageUrl: string | null = null;
 
   try {
     const precheck = await prisma.purchaseRequest.findUnique({
       where: { id },
-      select: { id: true, status: true, isArchived: true, purchaseNumber: true },
+      select: {
+        id: true,
+        status: true,
+        isArchived: true,
+        purchaseNumber: true,
+        customBuyerEnabled: true,
+        assignedBuyerId: true,
+      },
     });
 
     if (!precheck) {
       return NextResponse.json({ error: "درخواست خرید یافت نشد" }, { status: 404 });
+    }
+
+    if (!canUserActAsBuyer(user, precheck)) {
+      return NextResponse.json(
+        {
+          error: precheck.customBuyerEnabled
+            ? "این برگه خرید به شخص دیگری ارجاع داده شده و شما مجاز به ثبت خرید روی آن نیستید"
+            : "فقط مسئول خرید مجاز به ثبت خرید است",
+        },
+        { status: 403 }
+      );
     }
 
     if (precheck.isArchived) {

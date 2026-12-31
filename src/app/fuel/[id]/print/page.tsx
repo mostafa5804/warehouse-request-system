@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState, use } from "react";
 import Link from "next/link";
-import { ArrowRight, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
+import { SmartBackButton } from "@/components/SmartBackButton";
 import { RECIPIENT_TYPE_LABELS } from "@/lib/constants";
 import { formatJalaliPersian, formatNumberFa, toPersianDigits } from "@/lib/jalali";
 
@@ -51,9 +52,9 @@ export default function FuelPrintPage({
   const [reqData, setReqData] = useState<FuelPrintData | null>(null);
   const [error, setError] = useState("");
   const [logoUrl, setLogoUrl] = useState("/images/company-logo.svg");
-  const [companyName, setCompanyName] = useState("شرکت نمونه");
+  const [companyName, setCompanyName] = useState("شرکت نمونه صنعتی");
   const [projectName, setProjectName] = useState(
-    "پروژه نمونه کارگاهی"
+    "پروژه اجرایی نمونه"
   );
 
   useEffect(() => {
@@ -107,16 +108,14 @@ export default function FuelPrintPage({
 
   return (
     <div dir="rtl" className="min-h-screen bg-slate-200 py-5 px-4 print:bg-white print:p-0 text-slate-900">
-      <style>{`@media print { @page { size: A5 landscape; margin: 4mm; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } thead { display: table-header-group; } tr, .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
+      <style>{`@media print { @page { size: A5 landscape; margin: 8mm; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } thead { display: table-header-group; } tr, .sig-block { break-inside: avoid; page-break-inside: avoid; } }`}</style>
       <div className="max-w-[794px] mx-auto space-y-3">
         <div className="no-print flex items-center justify-between bg-white p-3 rounded-xl shadow border border-slate-200 print:hidden">
-          <Link
-            href={`/fuel/${reqData.id}`}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-sky-700"
-          >
-            <ArrowRight className="w-4 h-4" />
-            بازگشت به صفحه حواله
-          </Link>
+          <SmartBackButton
+            fallbackHref={`/fuel/${reqData.id}`}
+            label="بازگشت"
+            variant="inline"
+          />
           <button
             onClick={() => window.print()}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
@@ -126,8 +125,8 @@ export default function FuelPrintPage({
           </button>
         </div>
 
-        <div className="print-sheet relative max-w-[794px] mx-auto bg-white p-3 print:p-0 shadow-xl border-2 border-black text-black print:h-[139mm] print:overflow-hidden">
-          <div className="border-2 border-black print:h-full flex flex-col justify-between">
+        <div className="print-sheet relative max-w-[794px] mx-auto bg-white p-3 print:p-0 shadow-xl border-2 border-black text-black print:w-[194mm] print:max-w-full print:h-[130mm] print:overflow-hidden box-border">
+          <div className="border-2 border-black print:h-full flex flex-col justify-between box-border">
             {isRejected && (
               <div className="border-b-2 border-red-700 bg-red-50 text-red-700 text-center font-black text-sm py-1 px-2">
                 رد شده / باطل
@@ -209,7 +208,7 @@ export default function FuelPrintPage({
                 </thead>
                 <tbody>
                   {rows.map((it, idx) => (
-                    <tr key={it ? it.id : `empty-${idx}`} className="border-b border-black h-7 print:h-[6.5mm] text-center">
+                    <tr key={it ? it.id : `empty-${idx}`} className="border-b border-black h-7 print:h-[5.8mm] text-center">
                       <td className="border-l border-black font-semibold">{toPersianDigits(idx + 1)}</td>
                       <td className="border-l border-black px-2 font-bold text-right break-words">
                         {it ? it.itemName : ""}
@@ -260,7 +259,7 @@ export default function FuelPrintPage({
             )}
 
             {/* 4 Signature Boxes */}
-            <div className="sig-block grid grid-cols-4 divide-x divide-x-reverse divide-black min-h-[96px] print:min-h-[26mm] text-center text-[10px]">
+            <div className="sig-block grid grid-cols-4 divide-x divide-x-reverse divide-black min-h-[92px] print:min-h-[24mm] text-center text-[10px]">
               <div className="p-1.5 flex flex-col justify-between items-center">
                 <div className="font-bold">درخواست‌کننده</div>
                 {reqData.requester.signatureDataUrl ? (
